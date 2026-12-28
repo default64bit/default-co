@@ -1,8 +1,19 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #090a0c;
+  --foreground: #e6ecea;
+
+  /* Default /Default phosphor CRT palette */
+  --crt-bg: #080d0c;
+  --crt-surface: rgba(15, 24, 22, 0.55);
+  --crt-fg: #d2e0dc;
+  --crt-heading: #f4faf8;
+  --crt-accent: #6ee7b7;
+  --crt-accent-soft: rgba(110, 231, 183, 0.14);
+  --crt-amber: #fbbf24;
+  --crt-error: #fb7185;
+  --crt-border: rgba(110, 231, 183, 0.24);
 }
 
 @theme inline {
@@ -10,17 +21,87 @@
   --color-foreground: var(--foreground);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
+  --font-pixel: var(--font-pixel);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+.console-theme-default {
+  --crt-bg: #080d0c;
+  --crt-surface: rgba(15, 24, 22, 0.55);
+  --crt-fg: #d2e0dc;
+  --crt-heading: #f4faf8;
+  --crt-accent: #6ee7b7;
+  --crt-accent-soft: rgba(110, 231, 183, 0.14);
+  --crt-amber: #fbbf24;
+  --crt-error: #fb7185;
+  --crt-border: rgba(110, 231, 183, 0.24);
+}
+
+.console-theme-green {
+  --crt-bg: #040d06;
+  --crt-surface: rgba(9, 32, 14, 0.6);
+  --crt-fg: #86efac;
+  --crt-heading: #dcfce7;
+  --crt-accent: #4ade80;
+  --crt-accent-soft: rgba(74, 222, 128, 0.18);
+  --crt-amber: #bef264;
+  --crt-error: #f87171;
+  --crt-border: rgba(74, 222, 128, 0.3);
+}
+
+.console-theme-amber {
+  --crt-bg: #100a03;
+  --crt-surface: rgba(34, 20, 6, 0.62);
+  --crt-fg: #fcd34d;
+  --crt-heading: #fef3c7;
+  --crt-accent: #f59e0b;
+  --crt-accent-soft: rgba(245, 158, 11, 0.18);
+  --crt-amber: #fde68a;
+  --crt-error: #fb7185;
+  --crt-border: rgba(245, 158, 11, 0.32);
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-geist-sans), system-ui, sans-serif;
+}
+
+.crt-screen-frame ::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.crt-screen-frame ::-webkit-scrollbar-track {
+  background: rgba(0, 0, 0, 0.35);
+}
+
+.crt-screen-frame ::-webkit-scrollbar-thumb {
+  background: var(--crt-border);
+  border-radius: 999px;
+}
+
+@keyframes crt-collapse {
+  0% {
+    transform: scaleY(36) scaleX(1);
+    opacity: 0.95;
+  }
+  55% {
+    transform: scaleY(1) scaleX(1);
+    opacity: 1;
+  }
+  100% {
+    transform: scaleY(0.5) scaleX(0.02);
+    opacity: 0;
+  }
+}
+
+.crt-collapse-beam {
+  animation: crt-collapse 0.42s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .crt-collapse-beam {
+    animation: none;
+    opacity: 0.4;
+  }
 }
