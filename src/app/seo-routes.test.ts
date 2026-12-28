@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { PORTFOLIOS } from "@/content/site";
 import { generateMetadata as generateHomeMetadata } from "@/app/page";
 import { generateMetadata as generateAboutMetadata } from "@/app/about/page";
 import { generateMetadata as generateWorkMetadata } from "@/app/work-history/page";
@@ -24,20 +23,21 @@ describe("App Router SSG SEO & Metadata Exports", () => {
     else process.env.VERCEL_PROJECT_PRODUCTION_URL = originalVercelUrl;
   });
 
-  it("exports sitemap with every static route and every portfolio slug", () => {
+  it("exports sitemap with every static route and portfolio slug", () => {
     process.env.NEXT_PUBLIC_SITE_URL = "https://default.co";
-    const entries = sitemap();
-    const urls = entries.map((entry) => entry.url);
+    const urls = sitemap().map((entry) => entry.url);
 
-    expect(urls).toContain("https://default.co/");
-    expect(urls).toContain("https://default.co/about");
-    expect(urls).toContain("https://default.co/work-history");
-    expect(urls).toContain("https://default.co/portfolios");
-    expect(urls).toContain("https://default.co/contact");
-
-    for (const project of PORTFOLIOS) {
-      expect(urls).toContain(`https://default.co/portfolios/${project.slug}`);
-    }
+    expect(urls).toEqual([
+      "https://default.co/",
+      "https://default.co/about",
+      "https://default.co/work-history",
+      "https://default.co/portfolios",
+      "https://default.co/contact",
+      "https://default.co/portfolios/default-console",
+      "https://default.co/portfolios/pulse-cli-workbench",
+      "https://default.co/portfolios/tactile-ui-kit",
+      "https://default.co/portfolios/edge-static-forge",
+    ]);
   });
 
   it("exports robots allowing indexing and pointing to sitemap.xml", () => {
@@ -47,21 +47,26 @@ describe("App Router SSG SEO & Metadata Exports", () => {
     expect(config.rules).toMatchObject({ userAgent: "*", allow: "/" });
   });
 
-  it("exports generateStaticParams covering every portfolio slug", () => {
-    const params = generatePortfolioStaticParams();
-    expect(params).toEqual(PORTFOLIOS.map((p) => ({ slug: p.slug })));
+  it("exports generateStaticParams covering all portfolio slugs", () => {
+    expect(generatePortfolioStaticParams()).toEqual([
+      { slug: "default-console" },
+      { slug: "pulse-cli-workbench" },
+      { slug: "tactile-ui-kit" },
+      { slug: "edge-static-forge" },
+    ]);
   });
 
   it("exports per-route generateMetadata with unique titles and canonical URLs", async () => {
     process.env.NEXT_PUBLIC_SITE_URL = "https://default.co";
-    const first = PORTFOLIOS[0];
 
     const [home, about, work, portfolios, detail, contact] = await Promise.all([
       generateHomeMetadata(),
       generateAboutMetadata(),
       generateWorkMetadata(),
       generatePortfoliosMetadata(),
-      generatePortfolioDetailMetadata({ params: Promise.resolve({ slug: first.slug }) }),
+      generatePortfolioDetailMetadata({
+        params: Promise.resolve({ slug: "default-console" }),
+      }),
       generateContactMetadata(),
     ]);
 
@@ -70,7 +75,7 @@ describe("App Router SSG SEO & Metadata Exports", () => {
     expect(work.alternates?.canonical).toBe("https://default.co/work-history");
     expect(portfolios.alternates?.canonical).toBe("https://default.co/portfolios");
     expect(detail.alternates?.canonical).toBe(
-      `https://default.co/portfolios/${first.slug}`,
+      "https://default.co/portfolios/default-console",
     );
     expect(contact.alternates?.canonical).toBe("https://default.co/contact");
 

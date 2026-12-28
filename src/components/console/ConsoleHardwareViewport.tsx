@@ -1,42 +1,17 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
 import { Canvas } from "@react-three/fiber";
-import type { ConsoleViewportProps } from "./ConsoleShell";
+import { useHasWebGL } from "@/lib/webgl";
+import type { ConsoleHardwareState } from "./ConsoleShell";
 import { Console3dScene, ResponsiveOrthoCamera } from "./Console3dScene";
-
-let cachedWebGLSupport: boolean | null = null;
-
-function getWebGLSupportSnapshot(): boolean {
-  if (cachedWebGLSupport !== null) return cachedWebGLSupport;
-  if (typeof document === "undefined") return false;
-  try {
-    const canvas = document.createElement("canvas");
-    const ctx =
-      canvas.getContext("webgl2") ??
-      canvas.getContext("webgl") ??
-      canvas.getContext("experimental-webgl");
-    cachedWebGLSupport = Boolean(ctx);
-  } catch {
-    cachedWebGLSupport = false;
-  }
-  return cachedWebGLSupport;
-}
-
-const subscribeNoop = () => () => {};
-const getServerSnapshot = () => false;
 
 /**
  * Thin visual WebGL/R3F adapter at the rendering boundary.
  * Gracefully no-ops in non-WebGL / jsdom environments while leaving all accessible
  * semantic DOM terminal & hardware controls fully interactive.
  */
-export function ConsoleHardwareViewport({ state }: { state: ConsoleViewportProps }) {
-  const hasWebGL = useSyncExternalStore(
-    subscribeNoop,
-    getWebGLSupportSnapshot,
-    getServerSnapshot,
-  );
+export function ConsoleHardwareViewport({ state }: { state: ConsoleHardwareState }) {
+  const hasWebGL = useHasWebGL();
 
   if (!hasWebGL) {
     return null;

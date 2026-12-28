@@ -1,10 +1,9 @@
 @import "tailwindcss";
 
-:root {
+:root,
+.console-theme-default {
   --background: #090a0c;
   --foreground: #e6ecea;
-
-  /* Default /Default phosphor CRT palette */
   --crt-bg: #080d0c;
   --crt-surface: rgba(15, 24, 22, 0.55);
   --crt-fg: #d2e0dc;
@@ -21,19 +20,6 @@
   --color-foreground: var(--foreground);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
-  --font-pixel: var(--font-pixel);
-}
-
-.console-theme-default {
-  --crt-bg: #080d0c;
-  --crt-surface: rgba(15, 24, 22, 0.55);
-  --crt-fg: #d2e0dc;
-  --crt-heading: #f4faf8;
-  --crt-accent: #6ee7b7;
-  --crt-accent-soft: rgba(110, 231, 183, 0.14);
-  --crt-amber: #fbbf24;
-  --crt-error: #fb7185;
-  --crt-border: rgba(110, 231, 183, 0.24);
 }
 
 .console-theme-green {

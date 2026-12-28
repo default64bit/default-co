@@ -1,8 +1,10 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ConsoleShell } from "@/components/console/ConsoleShell";
-import { CONTACT, PROFILE } from "@/content/site";
+import {
+  ConsoleShell,
+  type ConsoleHardwareState,
+} from "@/components/console/ConsoleShell";
 
 function mockMatchMedia(reducedMotion: boolean, isMobile = false) {
   Object.defineProperty(window, "matchMedia", {
@@ -40,9 +42,9 @@ describe("ConsoleShell — Hardware Modules, Power, Printer, Recoil & Persistenc
     vi.useFakeTimers();
     render(<ConsoleShell initialRoute="/" />);
 
-    const upButton = screen.getByRole("button", { name: /navigation keypad up/i });
-    const enterButton = screen.getByRole("button", { name: /navigation keypad enter/i });
-    const clearButton = screen.getByRole("button", { name: /navigation keypad clear/i });
+    const upButton = screen.getByRole("button", { name: "Navigation Keypad Up" });
+    const enterButton = screen.getByRole("button", { name: "Navigation Keypad Enter" });
+    const clearButton = screen.getByRole("button", { name: "Navigation Keypad Clear" });
 
     expect(upButton).toHaveAttribute("aria-pressed", "false");
 
@@ -61,7 +63,7 @@ describe("ConsoleShell — Hardware Modules, Power, Printer, Recoil & Persistenc
     expect(clearButton).toHaveAttribute("aria-pressed", "true");
   });
 
-  it("enforces 2-step Safety Cover -> Alert Beacon -> Power Switch shutdown and skippable Boot Sequence", () => {
+  it("enforces 2-step Safety Cover -> Alert Beacon -> Power Switch shutdown and Boot Sequence", () => {
     vi.useFakeTimers();
     const onSafetyCoverToggle = vi.fn();
     const onSwitchToggle = vi.fn();
@@ -74,80 +76,72 @@ describe("ConsoleShell — Hardware Modules, Power, Printer, Recoil & Persistenc
       />,
     );
 
-    const root = document.querySelector("[data-console-root='true']")!;
-    const safetyCover = screen.getByRole("button", { name: /toggle safety cover/i });
-    const powerSwitch = screen.getByRole("button", { name: /toggle power switch/i });
+    const safetyCover = screen.getByRole("button", { name: "Toggle Safety Cover" });
+    const powerSwitch = screen.getByRole("button", { name: "Toggle Power Switch" });
 
-    // Power Switch must NOT turn off while Safety Cover is closed
+    // Power Switch is guarded while Safety Cover is closed
     fireEvent.click(powerSwitch);
-    expect(root).toHaveAttribute("data-power", "on");
-    expect(root).toHaveAttribute("data-alert-beacon", "inactive");
+    expect(powerSwitch).toHaveAttribute("aria-pressed", "true");
+    expect(safetyCover).toHaveAttribute("aria-expanded", "false");
 
-    // Open Safety Cover -> Alert Beacon activates
+    // Flip Safety Cover open -> Alert Beacon activates
     fireEvent.click(safetyCover);
     expect(onSafetyCoverToggle).toHaveBeenCalledWith(true);
-    expect(root).toHaveAttribute("data-alert-beacon", "active");
+    expect(safetyCover).toHaveAttribute("aria-expanded", "true");
+    expect(safetyCover).toHaveTextContent(/ALERT/i);
 
-    // Flip Power Switch OFF -> powering-off -> off, auto-closes Safety Cover & dims Signal Monitor
+    // Toggle Power Switch OFF -> powering-off -> off, dims Signal Monitor & ignores keypad
     fireEvent.click(powerSwitch);
     expect(onSwitchToggle).toHaveBeenCalledWith("powering-off");
-    expect(root).toHaveAttribute("data-power", "powering-off");
-    expect(screen.getByTestId("crt-powering-off")).toBeInTheDocument();
+    expect(screen.getByRole("status", { name: "Console powering off" })).toBeInTheDocument();
 
     act(() => {
       vi.advanceTimersByTime(500);
     });
-    expect(root).toHaveAttribute("data-power", "off");
-    expect(screen.getByTestId("crt-powered-off")).toBeInTheDocument();
-    expect(screen.getByLabelText(/signal monitor/i)).toHaveAttribute(
-      "data-signal-mode",
-      "off",
-    );
-
-    // Terminal input is removed/ignored while powered off
+    expect(screen.getByRole("status", { name: "Console powered off" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Signal Monitor (off)")).toBeInTheDocument();
     expect(screen.queryByRole("textbox", { name: /command prompt/i })).not.toBeInTheDocument();
+
+    // Pressing keypad while powered OFF does NOT illuminate key backlights
+    const enterKey = screen.getByRole("button", { name: "Navigation Keypad Enter" });
+    fireEvent.click(enterKey);
+    expect(enterKey).toHaveAttribute("aria-pressed", "false");
 
     // Safety Cover auto-closes after a beat
     act(() => {
       vi.advanceTimersByTime(600);
     });
-    expect(root).toHaveAttribute("data-alert-beacon", "inactive");
+    expect(safetyCover).toHaveAttribute("aria-expanded", "false");
 
     // Re-open Safety Cover and toggle Power Switch back ON -> Boot Sequence
     fireEvent.click(safetyCover);
     fireEvent.click(powerSwitch);
-    expect(root).toHaveAttribute("data-power", "booting");
-    expect(screen.getByLabelText(/signal monitor/i)).toHaveAttribute(
-      "data-signal-mode",
-      "booting",
-    );
-    expect(screen.getByTestId("boot-sequence")).toHaveAttribute(
-      "data-boot-phase",
-      "loading",
-    );
+    expect(onSafetyCoverToggle).toHaveBeenLastCalledWith(false);
+    expect(screen.getByLabelText("Signal Monitor (booting)")).toBeInTheDocument();
+    expect(
+      screen.getByRole("status", { name: "Boot Sequence: loading" }),
+    ).toBeInTheDocument();
 
-    // Advance through loading -> liftoff -> logo -> on
+    // Advance loading -> liftoff -> logo -> done -> on
     act(() => {
       vi.advanceTimersByTime(650);
     });
-    expect(screen.getByTestId("boot-sequence")).toHaveAttribute(
-      "data-boot-phase",
-      "liftoff",
-    );
+    expect(
+      screen.getByRole("status", { name: "Boot Sequence: liftoff" }),
+    ).toBeInTheDocument();
 
     act(() => {
       vi.advanceTimersByTime(700);
     });
-    expect(screen.getByTestId("boot-sequence")).toHaveAttribute(
-      "data-boot-phase",
-      "logo",
-    );
+    expect(
+      screen.getByRole("status", { name: "Boot Sequence: logo" }),
+    ).toBeInTheDocument();
     expect(onBootLogoChime).toHaveBeenCalledTimes(1);
 
     act(() => {
-      vi.advanceTimersByTime(1100);
+      vi.advanceTimersByTime(1250);
     });
-    expect(root).toHaveAttribute("data-power", "on");
+    expect(powerSwitch).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("textbox", { name: /command prompt/i })).toBeInTheDocument();
   });
 
@@ -158,16 +152,15 @@ describe("ConsoleShell — Hardware Modules, Power, Printer, Recoil & Persistenc
     const input = screen.getByRole("textbox", { name: /command prompt/i });
     await user.type(input, "reboot{Enter}");
 
-    const root = document.querySelector("[data-console-root='true']")!;
-    expect(root).toHaveAttribute("data-power", "booting");
+    expect(
+      screen.getByRole("status", { name: /Boot Sequence:/i }),
+    ).toBeInTheDocument();
 
-    // Pressing Escape skips Boot Sequence immediately back to powered-on menu
     await user.keyboard("{Escape}");
-    expect(root).toHaveAttribute("data-power", "on");
     expect(screen.getByRole("textbox", { name: /command prompt/i })).toBeInTheDocument();
   });
 
-  it("runs Thermal Printer lifecycle, guards duplicate clicks, and works via cv command", () => {
+  it("runs Thermal Printer lifecycle, preserves Signal Monitor during typing, and guards duplicate triggers", () => {
     vi.useFakeTimers();
     const onDownloadCv = vi.fn();
     const onPrinterFeed = vi.fn();
@@ -181,23 +174,28 @@ describe("ConsoleShell — Hardware Modules, Power, Printer, Recoil & Persistenc
       />,
     );
 
-    const printerGroup = screen.getByRole("group", { name: /thermal printer/i });
-    const downloadBtn = screen.getByRole("button", { name: /download pdf cv/i });
-
-    expect(printerGroup).toHaveAttribute("data-printer-state", "ready");
+    const downloadBtn = screen.getByRole("button", { name: "Download PDF CV" });
+    expect(screen.getByLabelText("Thermal Printer status READY")).toBeInTheDocument();
 
     fireEvent.click(downloadBtn);
     expect(onDownloadCv).toHaveBeenCalledTimes(1);
-    expect(onDownloadCv).toHaveBeenCalledWith(PROFILE.cvPath, PROFILE.cvFileName);
-    expect(onPrinterFeed).toHaveBeenCalledTimes(1);
-    expect(printerGroup).toHaveAttribute("data-printer-state", "printing");
-    expect(screen.getByLabelText(/signal monitor/i)).toHaveAttribute(
-      "data-signal-mode",
-      "printing",
+    expect(onDownloadCv).toHaveBeenCalledWith(
+      "/cv/kasra-keshvardoost-cv.pdf",
+      "Kasra-Keshvardoost-CV.pdf",
     );
+    expect(onPrinterFeed).toHaveBeenCalledTimes(1);
+    expect(screen.getByLabelText("Thermal Printer status PRINTING")).toBeInTheDocument();
+    expect(screen.getByLabelText("Signal Monitor (printing)")).toBeInTheDocument();
 
-    // Duplicate clicks while printing are ignored
-    fireEvent.click(downloadBtn);
+    // Typing and running `cv` while already printing must NOT overwrite Signal Monitor or duplicate trigger
+    const input = screen.getByRole("textbox", { name: /command prompt/i });
+    fireEvent.change(input, { target: { value: "cv" } });
+    expect(screen.getByLabelText("Signal Monitor (printing)")).toBeInTheDocument();
+    fireEvent.submit(input.closest("form")!);
+    expect(onDownloadCv).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(/Thermal Printer engaged/i)).not.toBeInTheDocument();
+
+    // Duplicate button clicks are also ignored
     fireEvent.click(downloadBtn);
     expect(onDownloadCv).toHaveBeenCalledTimes(1);
 
@@ -205,109 +203,134 @@ describe("ConsoleShell — Hardware Modules, Power, Printer, Recoil & Persistenc
     act(() => {
       vi.advanceTimersByTime(1250);
     });
-    expect(printerGroup).toHaveAttribute("data-printer-state", "printed");
-    expect(screen.getByLabelText(/signal monitor/i)).toHaveAttribute(
-      "data-signal-mode",
-      "printed",
-    );
+    expect(screen.getByLabelText("Thermal Printer status PRINTED")).toBeInTheDocument();
+    expect(screen.getByLabelText("Signal Monitor (printed)")).toBeInTheDocument();
 
     act(() => {
       vi.advanceTimersByTime(900);
     });
-    expect(printerGroup).toHaveAttribute("data-printer-state", "dropping");
     expect(onPrinterDrop).toHaveBeenCalledTimes(1);
 
     act(() => {
       vi.advanceTimersByTime(700);
     });
-    expect(printerGroup).toHaveAttribute("data-printer-state", "ready");
+    expect(screen.getByLabelText("Thermal Printer status READY")).toBeInTheDocument();
 
-    // Also triggered via terminal `cv` command
-    const input = screen.getByRole("textbox", { name: /command prompt/i });
+    // Once ready again, `cv` command triggers printing cleanly
     fireEvent.change(input, { target: { value: "cv" } });
     fireEvent.submit(input.closest("form")!);
     expect(onDownloadCv).toHaveBeenCalledTimes(2);
-    expect(printerGroup).toHaveAttribute("data-printer-state", "printing");
+    expect(screen.getByText(/Thermal Printer engaged/i)).toBeInTheDocument();
   });
 
   it("wires Social Deck links with external targets, mailto, and Chassis Recoil", () => {
-    render(<ConsoleShell initialRoute="/" />);
+    let latestState: ConsoleHardwareState | null = null;
+    const SpyViewport = ({ state }: { state: ConsoleHardwareState }) => {
+      latestState = state;
+      return null;
+    };
 
-    const root = document.querySelector("[data-console-root='true']")!;
-    const github = screen.getByRole("link", { name: /social deck github/i });
-    const linkedin = screen.getByRole("link", { name: /social deck linkedin/i });
-    const email = screen.getByRole("link", { name: /social deck email/i });
+    render(<ConsoleShell initialRoute="/" HardwareViewport={SpyViewport} />);
 
-    expect(github).toHaveAttribute("href", CONTACT.githubUrl);
+    const github = screen.getByRole("link", { name: "Social Deck GitHub" });
+    const linkedin = screen.getByRole("link", { name: "Social Deck LinkedIn" });
+    const email = screen.getByRole("link", { name: "Social Deck Email" });
+
+    expect(github).toHaveAttribute("href", "https://github.com/default64bit");
     expect(github).toHaveAttribute("target", "_blank");
     expect(github).toHaveAttribute("rel", "noopener noreferrer");
 
-    expect(linkedin).toHaveAttribute("href", CONTACT.linkedinUrl);
+    expect(linkedin).toHaveAttribute("href", "https://linkedin.com/in/default64bit");
     expect(linkedin).toHaveAttribute("target", "_blank");
 
-    expect(email).toHaveAttribute("href", `mailto:${CONTACT.email}`);
+    expect(email).toHaveAttribute("href", "mailto:kasra@default.co");
 
-    const seqBefore = Number(root.getAttribute("data-recoil-seq"));
+    expect(latestState!.recoil.sequence).toBe(0);
     fireEvent.click(github);
-    expect(Number(root.getAttribute("data-recoil-seq"))).toBe(seqBefore + 1);
+    expect(latestState!.recoil.sequence).toBe(1);
   });
 
-  it("persists Text-Size Wheel step and CRT theme in localStorage across reloads", async () => {
+  it("persists Text-Size Wheel step (across SM/MD/LG) and CRT theme in localStorage across reloads", async () => {
     const user = userEvent.setup();
-    const { unmount } = render(<ConsoleShell initialRoute="/" />);
+    const { container, unmount } = render(<ConsoleShell initialRoute="/" />);
 
-    const root = document.querySelector("[data-console-root='true']")!;
-    expect(root).toHaveAttribute("data-text-size", "1");
-    expect(root).toHaveAttribute("data-crt-theme", "default");
+    expect(screen.getByText("MD")).toBeInTheDocument();
+    expect(container.firstChild).toHaveClass("console-theme-default");
 
-    await user.click(screen.getByRole("button", { name: /increase text size/i }));
-    expect(root).toHaveAttribute("data-text-size", "2");
+    await user.click(screen.getByRole("button", { name: "Increase text size (A+)" }));
+    expect(screen.getByText("LG")).toBeInTheDocument();
 
     const input = screen.getByRole("textbox", { name: /command prompt/i });
     await user.type(input, "theme amber{Enter}");
-    expect(root).toHaveAttribute("data-crt-theme", "amber");
+    expect(container.firstChild).toHaveClass("console-theme-amber");
 
     unmount();
 
-    // Fresh mount restores persisted preferences and still boots powered ON
-    render(<ConsoleShell initialRoute="/" />);
-    const remountedRoot = document.querySelector("[data-console-root='true']")!;
-    expect(remountedRoot).toHaveAttribute("data-text-size", "2");
-    expect(remountedRoot).toHaveAttribute("data-crt-theme", "amber");
-    expect(remountedRoot).toHaveAttribute("data-power", "on");
+    const remount = render(<ConsoleShell initialRoute="/" />);
+    expect(screen.getByText("LG")).toBeInTheDocument();
+    expect(remount.container.firstChild).toHaveClass("console-theme-amber");
+    expect(
+      screen.getByRole("button", { name: "Toggle Power Switch" }),
+    ).toHaveAttribute("aria-pressed", "true");
   });
 
-  it("triggers click-only Chassis Recoil and produces zero tilt on mouse hover", () => {
-    render(<ConsoleShell initialRoute="/" />);
+  it("triggers click-only Chassis Recoil via public HardwareViewport seam and causes zero tilt on hover", () => {
+    let latestState: ConsoleHardwareState | null = null;
+    const SpyViewport = ({ state }: { state: ConsoleHardwareState }) => {
+      latestState = state;
+      return null;
+    };
 
-    const root = document.querySelector("[data-console-root='true']")!;
-    expect(root).toHaveAttribute("data-recoil-seq", "0");
-    expect(root).toHaveAttribute("data-recoil-rx", "0");
-    expect(root).toHaveAttribute("data-recoil-ry", "0");
+    const { container } = render(
+      <ConsoleShell initialRoute="/" HardwareViewport={SpyViewport} />,
+    );
 
-    // Hovering / moving mouse across the Console must cause ZERO tilt
-    fireEvent.mouseEnter(root);
-    fireEvent.mouseMove(root, { clientX: 600, clientY: 200 });
-    fireEvent.mouseMove(root, { clientX: 50, clientY: 500 });
-    expect(root).toHaveAttribute("data-recoil-seq", "0");
-    expect(root).toHaveAttribute("data-recoil-rx", "0");
-    expect(root).toHaveAttribute("data-recoil-ry", "0");
+    expect(latestState!.recoil.sequence).toBe(0);
+    expect(latestState!.recoil.pitchDeg).toBe(0);
+    expect(latestState!.recoil.yawDeg).toBe(0);
+
+    // Mouse hover/move across Console produces ZERO recoil/tilt
+    const stage = container.firstElementChild!;
+    fireEvent.mouseEnter(stage);
+    fireEvent.mouseMove(stage, { clientX: 600, clientY: 200 });
+    fireEvent.mouseMove(stage, { clientX: 50, clientY: 500 });
+    expect(latestState!.recoil.sequence).toBe(0);
+    expect(latestState!.recoil.pitchDeg).toBe(0);
+    expect(latestState!.recoil.yawDeg).toBe(0);
 
     // Clicking a hardware key triggers directional recoil
-    fireEvent.click(screen.getByRole("button", { name: /navigation keypad enter/i }));
-    expect(Number(root.getAttribute("data-recoil-seq"))).toBe(1);
-    expect(Number(root.getAttribute("data-recoil-ry"))).not.toBe(0);
+    fireEvent.click(screen.getByRole("button", { name: "Navigation Keypad Enter" }));
+    expect(latestState!.recoil.sequence).toBe(1);
+    expect(latestState!.recoil.yawDeg).not.toBe(0);
+
+    // 3D Text-Size Wheel cycle callback reaches all 3 steps: MD(1) -> LG(2) -> SM(0) -> MD(1)
+    act(() => {
+      latestState!.onCycleTextSize();
+    });
+    expect(latestState!.textSize).toBe(2);
+    act(() => {
+      latestState!.onCycleTextSize();
+    });
+    expect(latestState!.textSize).toBe(0);
+    act(() => {
+      latestState!.onCycleTextSize();
+    });
+    expect(latestState!.textSize).toBe(1);
   });
 
   it("suppresses Chassis Recoil impulses when prefers-reduced-motion is enabled", () => {
     mockMatchMedia(true, false);
-    render(<ConsoleShell initialRoute="/" />);
+    let latestState: ConsoleHardwareState | null = null;
+    const SpyViewport = ({ state }: { state: ConsoleHardwareState }) => {
+      latestState = state;
+      return null;
+    };
 
-    const root = document.querySelector("[data-console-root='true']")!;
-    expect(root).toHaveAttribute("data-reduced-motion", "true");
+    render(<ConsoleShell initialRoute="/" HardwareViewport={SpyViewport} />);
+    expect(latestState!.reducedMotion).toBe(true);
 
-    fireEvent.click(screen.getByRole("button", { name: /navigation keypad enter/i }));
-    expect(root).toHaveAttribute("data-recoil-seq", "0");
+    fireEvent.click(screen.getByRole("button", { name: "Navigation Keypad Enter" }));
+    expect(latestState!.recoil.sequence).toBe(0);
   });
 
   it("uses portrait layout on mobile viewports without auto-focusing the prompt input", () => {
@@ -317,9 +340,7 @@ describe("ConsoleShell — Hardware Modules, Power, Printer, Recoil & Persistenc
     const input = screen.getByRole("textbox", { name: /command prompt/i });
     expect(document.activeElement).not.toBe(input);
 
-    // Tapping the CRT container on mobile should not hijack focus to open the OS keyboard
-    const crt = screen.getByRole("main", { name: /crt screen/i });
-    fireEvent.click(crt);
+    fireEvent.click(screen.getByRole("main", { name: "CRT Screen" }));
     expect(document.activeElement).not.toBe(input);
   });
 
@@ -327,19 +348,18 @@ describe("ConsoleShell — Hardware Modules, Power, Printer, Recoil & Persistenc
     const user = userEvent.setup();
     render(<ConsoleShell initialRoute="/portfolios" />);
 
-    const downKey = screen.getByRole("button", { name: /navigation keypad down/i });
-    const enterKey = screen.getByRole("button", { name: /navigation keypad enter/i });
-    const escKey = screen.getByRole("button", { name: /navigation keypad esc/i });
+    const downKey = screen.getByRole("button", { name: "Navigation Keypad Down" });
+    const enterKey = screen.getByRole("button", { name: "Navigation Keypad Enter" });
+    const escKey = screen.getByRole("button", { name: "Navigation Keypad Esc" });
 
-    // Move to second portfolio project and press Enter
     await user.click(downKey);
     await user.click(enterKey);
     expect(window.location.pathname).toBe("/portfolios/pulse-cli-workbench");
     expect(
-      screen.getByRole("heading", { name: /Pulse CLI Workbench/i }),
+      screen.getByRole("heading", { name: "Pulse CLI Workbench" }),
     ).toBeInTheDocument();
 
-    // Pressing Esc exits portfolio sub-menu and refocuses quick menu (Enter now runs first menu item: portfolios)
+    // Pressing Esc exits sub-menu and refocuses quick menu
     await user.click(escKey);
     await user.click(enterKey);
     expect(window.location.pathname).toBe("/portfolios");

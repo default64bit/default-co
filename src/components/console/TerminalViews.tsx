@@ -10,6 +10,7 @@ import {
   getPortfolioBySlug,
 } from "@/content/site";
 import { MENU_ITEMS, type TerminalEntry } from "@/lib/console/types";
+import { useConsoleContext } from "./ConsoleContext";
 
 const ASCII_EMBLEM = `      -#####=
      -#######-
@@ -33,6 +34,15 @@ function renderSkillBar(level: number): string {
   const filled = "█".repeat(Math.max(0, Math.min(10, level)));
   const empty = "░".repeat(Math.max(0, 10 - Math.min(10, level)));
   return `${filled}${empty}`;
+}
+
+export function CommandPromptLine({ command }: { command: string }) {
+  return (
+    <div className="mb-2 flex items-center gap-1.5 text-[0.82em] opacity-75">
+      <span className="text-[var(--crt-accent)]">root@default.co:~$</span>
+      <span className="text-[var(--crt-heading)]">{command}</span>
+    </div>
+  );
 }
 
 export function LandingMenuView({
@@ -155,7 +165,7 @@ export function AboutView({ isPrimaryHeading = false }: { isPrimaryHeading?: boo
 
       <div
         aria-hidden="true"
-        className="text-[0.76em] opacity-60 select-none overflow-hidden whitespace-nowrap"
+        className="overflow-hidden text-[0.76em] whitespace-nowrap opacity-60 select-none"
       >
         # -----------------(ﾉ ° Д°)ﾉ----------------- ¯\_(ツ)_/¯
       </div>
@@ -603,34 +613,24 @@ export function HelpView() {
         <p className="font-semibold text-[var(--crt-heading)]">SHORTCUTS</p>
         <p className="mt-0.5 opacity-85">
           <code>Tab</code> autocomplete · <code>↑/↓</code> menu or command history ·{" "}
-          <code>Esc</code> cancel / refocus menu · <code>Ctrl+L</code> clear.
+          <code>PageUp/PageDown</code> scroll · <code>Esc</code> cancel / refocus menu ·{" "}
+          <code>Ctrl+L</code> clear.
         </p>
       </div>
     </section>
   );
 }
 
-export function TerminalEntryOutput({
-  entry,
-  selectedMenuIndex,
-  selectedPortfolioIndex,
-  onSelectCommand,
-  onInspectSlug,
-  onBackToPortfolios,
-}: {
-  entry: TerminalEntry;
-  selectedMenuIndex: number;
-  selectedPortfolioIndex: number;
-  onSelectCommand: (cmd: string) => void;
-  onInspectSlug: (slug: string) => void;
-  onBackToPortfolios: () => void;
-}) {
+export function TerminalEntryOutput({ entry }: { entry: TerminalEntry }) {
+  const { selectedMenuIndex, selectedPortfolioIndex, executeCommand } =
+    useConsoleContext();
+
   switch (entry.kind) {
     case "menu":
       return (
         <LandingMenuView
           selectedIndex={selectedMenuIndex}
-          onSelectCommand={onSelectCommand}
+          onSelectCommand={executeCommand}
         />
       );
     case "about":
@@ -641,14 +641,14 @@ export function TerminalEntryOutput({
       return (
         <PortfoliosListView
           selectedSlugIndex={selectedPortfolioIndex}
-          onInspectSlug={onInspectSlug}
+          onInspectSlug={(slug) => executeCommand(`portfolios ${slug}`)}
         />
       );
     case "portfolio-detail":
       return (
         <PortfolioDetailView
-          slug={entry.slug ?? ""}
-          onBackToList={onBackToPortfolios}
+          slug={entry.slug}
+          onBackToList={() => executeCommand("portfolios")}
         />
       );
     case "contact":
@@ -674,14 +674,12 @@ export function TerminalEntryOutput({
           <span className="opacity-70">portfolios/</span>
         </div>
       );
-    case "cat": {
-      const content = entry.fileName ? TERMINAL_FILES[entry.fileName] : "";
+    case "cat":
       return (
         <pre className="overflow-x-auto whitespace-pre-wrap border-l-2 border-[var(--crt-border)] pl-2.5 text-[0.84em] leading-relaxed">
-          {content}
+          {TERMINAL_FILES[entry.fileName] ?? ""}
         </pre>
       );
-    }
     case "neofetch":
       return <AboutView />;
     case "sudo":

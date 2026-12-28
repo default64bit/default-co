@@ -1,43 +1,34 @@
 import { PORTFOLIOS, TERMINAL_FILES, getPortfolioBySlug } from "@/content/site";
-import type { CrtTheme, TerminalEntryKind } from "./types";
+import type { CrtTheme, TerminalEntryPayload } from "./types";
 
-export const CORE_COMMANDS = [
-  "help",
-  "menu",
-  "about",
-  "work",
+const AUTOCOMPLETE_COMMANDS: readonly string[] = [
   "work-history",
   "portfolios",
+  "about",
   "contact",
+  "help",
+  "menu",
+  "clear",
   "cv",
   "download",
-  "clear",
-] as const;
-
-export const EASTER_EGG_COMMANDS = [
+  "work",
   "whoami",
-  "ls",
-  "cat",
   "neofetch",
-  "sudo",
   "reboot",
   "theme",
-] as const;
+  "sudo",
+  "cat",
+  "ls",
+];
 
-export const ALL_COMMANDS = [...CORE_COMMANDS, ...EASTER_EGG_COMMANDS] as const;
+const CRT_THEMES: readonly CrtTheme[] = ["default", "green", "amber"];
 
-export const CRT_THEMES: readonly CrtTheme[] = ["default", "green", "amber"];
-
-export interface ParsedCommandResult {
-  action: "append" | "clear" | "reboot" | "print-cv" | "theme";
-  entryKind?: TerminalEntryKind;
-  routePath?: string;
-  slug?: string;
-  fileName?: string;
-  message?: string;
-  theme?: CrtTheme;
-  isError?: boolean;
-}
+export type ParsedCommandResult =
+  | { action: "append"; payload: TerminalEntryPayload; isError?: boolean }
+  | { action: "clear"; routePath: "/" }
+  | { action: "reboot" }
+  | { action: "print-cv"; payload: { kind: "cv" } }
+  | { action: "theme"; theme: CrtTheme; payload: { kind: "theme"; theme: CrtTheme; message: string } };
 
 export function routeToCommand(pathname: string): string | null {
   const normalized = pathname.replace(/\/+$/, "") || "/";
@@ -64,88 +55,103 @@ export function parseCommand(rawInput: string): ParsedCommandResult {
   switch (cmd) {
     case "":
     case "menu":
-    case "home":
-      return { action: "append", entryKind: "menu", routePath: "/" };
+      return { action: "append", payload: { kind: "menu", routePath: "/" } };
     case "help":
-    case "man":
-      return { action: "append", entryKind: "help" };
+      return { action: "append", payload: { kind: "help" } };
     case "about":
-      return { action: "append", entryKind: "about", routePath: "/about" };
+      return { action: "append", payload: { kind: "about", routePath: "/about" } };
     case "work":
     case "work-history":
-      return { action: "append", entryKind: "work-history", routePath: "/work-history" };
-    case "portfolios":
-    case "projects": {
+      return {
+        action: "append",
+        payload: { kind: "work-history", routePath: "/work-history" },
+      };
+    case "portfolios": {
       if (!arg) {
-        return { action: "append", entryKind: "portfolios", routePath: "/portfolios" };
+        return {
+          action: "append",
+          payload: { kind: "portfolios", routePath: "/portfolios" },
+        };
       }
       const slug = arg.toLowerCase();
       const project = getPortfolioBySlug(slug);
       if (project) {
         return {
           action: "append",
-          entryKind: "portfolio-detail",
-          routePath: `/portfolios/${project.slug}`,
-          slug: project.slug,
+          payload: {
+            kind: "portfolio-detail",
+            routePath: `/portfolios/${project.slug}`,
+            slug: project.slug,
+          },
         };
       }
       return {
         action: "append",
-        entryKind: "error",
         isError: true,
-        message: `portfolios: project "${arg}" not found. Run "portfolios" to list available slugs, or type "help".`,
+        payload: {
+          kind: "error",
+          message: `portfolios: project "${arg}" not found. Run "portfolios" to list available slugs, or type "help".`,
+        },
       };
     }
     case "contact":
-      return { action: "append", entryKind: "contact", routePath: "/contact" };
+      return { action: "append", payload: { kind: "contact", routePath: "/contact" } };
     case "cv":
     case "download":
-      return { action: "print-cv", entryKind: "cv" };
+      return { action: "print-cv", payload: { kind: "cv" } };
     case "clear":
-    case "cls":
       return { action: "clear", routePath: "/" };
     case "reboot":
       return { action: "reboot" };
     case "whoami":
-      return { action: "append", entryKind: "whoami" };
+      return { action: "append", payload: { kind: "whoami" } };
     case "ls":
-      return { action: "append", entryKind: "ls" };
+      return { action: "append", payload: { kind: "ls" } };
     case "cat": {
       const target = arg.toLowerCase();
       if (!target) {
         return {
           action: "append",
-          entryKind: "error",
           isError: true,
-          message: `cat: missing file operand. Try "cat readme.md" or run "ls" (type "help" for commands).`,
+          payload: {
+            kind: "error",
+            message: `cat: missing file operand. Try "cat readme.md" or run "ls" (type "help" for commands).`,
+          },
         };
       }
       if (Object.prototype.hasOwnProperty.call(TERMINAL_FILES, target)) {
-        return { action: "append", entryKind: "cat", fileName: target };
+        return { action: "append", payload: { kind: "cat", fileName: target } };
       }
       return {
         action: "append",
-        entryKind: "error",
         isError: true,
-        message: `cat: ${arg}: No such file or directory. Run "ls" to inspect files or type "help".`,
+        payload: {
+          kind: "error",
+          message: `cat: ${arg}: No such file or directory. Run "ls" to inspect files or type "help".`,
+        },
       };
     }
     case "neofetch":
-      return { action: "append", entryKind: "neofetch" };
+      return { action: "append", payload: { kind: "neofetch" } };
     case "sudo":
       return {
         action: "append",
-        entryKind: "sudo",
-        message: arg
-          ? `sudo: permission denied for "${arg}" — nice try. Kasra keeps root keys offline.`
-          : `sudo: permission denied — nice try. This Console runs in read-only visitor mode.`,
+        payload: {
+          kind: "sudo",
+          message: arg
+            ? `sudo: permission denied for "${arg}" — nice try. Kasra keeps root keys offline.`
+            : `sudo: permission denied — nice try. This Console runs in read-only visitor mode.`,
+        },
       };
     case "theme": {
       if (!arg) {
         return {
           action: "append",
-          entryKind: "theme",
-          message: "Available CRT phosphor themes: default, green, amber. Usage: theme <name>",
+          payload: {
+            kind: "theme",
+            message:
+              "Available CRT phosphor themes: default, green, amber. Usage: theme <name>",
+          },
         };
       }
       const normalizedTheme = arg.toLowerCase();
@@ -156,80 +162,72 @@ export function parseCommand(rawInput: string): ParsedCommandResult {
       ) {
         return {
           action: "theme",
-          entryKind: "theme",
           theme: normalizedTheme,
-          message: `CRT phosphor palette switched to "${normalizedTheme}".`,
+          payload: {
+            kind: "theme",
+            theme: normalizedTheme,
+            message: `CRT phosphor palette switched to "${normalizedTheme}".`,
+          },
         };
       }
       return {
         action: "append",
-        entryKind: "error",
         isError: true,
-        message: `theme: unknown palette "${arg}". Choose default, green, or amber — or type "help".`,
+        payload: {
+          kind: "error",
+          message: `theme: unknown palette "${arg}". Choose default, green, or amber — or type "help".`,
+        },
       };
     }
     default:
       return {
         action: "append",
-        entryKind: "error",
         isError: true,
-        message: `dsh: ${cmd}: command not found — type "help" to see available commands.`,
+        payload: {
+          kind: "error",
+          message: `dsh: ${cmd}: command not found — type "help" to see available commands.`,
+        },
       };
   }
+}
+
+function completeSubArgument(
+  input: string,
+  commandPrefix: string,
+  candidates: readonly string[],
+): string | null {
+  const matcher = new RegExp(`^${commandPrefix}\\s+([^\\s]*)$`, "i");
+  const match = matcher.exec(input);
+  if (!match) return null;
+  const prefix = match[1].toLowerCase();
+  const hit = candidates.find((candidate) => candidate.startsWith(prefix));
+  return hit ? `${commandPrefix} ${hit}` : input;
 }
 
 export function autocompleteCommand(input: string): string {
   const leadingTrim = input.trimStart();
   if (!leadingTrim) return input;
 
-  // Sub-argument completion: "portfolios <prefix>"
-  const portfolioMatch = /^portfolios\s+([^\s]*)$/i.exec(leadingTrim);
-  if (portfolioMatch) {
-    const prefix = portfolioMatch[1].toLowerCase();
-    const match = PORTFOLIOS.find((p) => p.slug.startsWith(prefix));
-    return match ? `portfolios ${match.slug}` : input;
-  }
+  const portfolioCompletion = completeSubArgument(
+    leadingTrim,
+    "portfolios",
+    PORTFOLIOS.map((p) => p.slug),
+  );
+  if (portfolioCompletion !== null) return portfolioCompletion;
 
-  // Sub-argument completion: "theme <prefix>"
-  const themeMatch = /^theme\s+([^\s]*)$/i.exec(leadingTrim);
-  if (themeMatch) {
-    const prefix = themeMatch[1].toLowerCase();
-    const match = CRT_THEMES.find((t) => t.startsWith(prefix));
-    return match ? `theme ${match}` : input;
-  }
+  const themeCompletion = completeSubArgument(leadingTrim, "theme", CRT_THEMES);
+  if (themeCompletion !== null) return themeCompletion;
 
-  // Sub-argument completion: "cat <prefix>"
-  const catMatch = /^cat\s+([^\s]*)$/i.exec(leadingTrim);
-  if (catMatch) {
-    const prefix = catMatch[1].toLowerCase();
-    const files = Object.keys(TERMINAL_FILES);
-    const match = files.find((file) => file.startsWith(prefix));
-    return match ? `cat ${match}` : input;
-  }
+  const fileCompletion = completeSubArgument(
+    leadingTrim,
+    "cat",
+    Object.keys(TERMINAL_FILES),
+  );
+  if (fileCompletion !== null) return fileCompletion;
 
-  // Single token command name completion (prefer longer canonical matches like work-history over work when exact prefix)
   if (!leadingTrim.includes(" ")) {
     const prefix = leadingTrim.toLowerCase();
-    const preferredOrder: readonly string[] = [
-      "work-history",
-      "portfolios",
-      "about",
-      "contact",
-      "help",
-      "menu",
-      "clear",
-      "cv",
-      "download",
-      "work",
-      "whoami",
-      "neofetch",
-      "reboot",
-      "theme",
-      "sudo",
-      "cat",
-      "ls",
-    ];
-    const match = preferredOrder.find((cmd) => cmd.startsWith(prefix));
+    const match = AUTOCOMPLETE_COMMANDS.find((cmd) => cmd.startsWith(prefix));
     return match ?? input;
   }
 

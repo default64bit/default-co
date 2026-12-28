@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { useEffect, useRef } from "react";
 import type { CrtTheme, PowerState } from "@/lib/console/types";
+import { useHasWebGL2 } from "@/lib/webgl";
 
 export interface CrtGlassOverlayProps {
   power: PowerState;
@@ -37,28 +38,22 @@ void main() {
   vec2 uv = v_uv;
   vec2 centered = uv - 0.5;
 
-  // Barrel warp UV for subtle CRT glass curvature on scanlines & reflections
   float r2 = dot(centered, centered);
   vec2 barrelUv = centered * (1.0 + 0.14 * r2) + 0.5;
 
-  // Subtle CRT scanlines
   float scan = sin(barrelUv.y * 280.0) * 0.5 + 0.5;
   float scanDark = mix(0.0, 0.12, scan) * u_power;
 
-  // Recessed tube inner edge vignette
   float vig = smoothstep(0.34, 0.78, length(centered * vec2(1.04, 1.12)));
 
-  // Animated phosphor micro-grain
   float grain = (hash(floor(uv * 240.0) + fract(u_time * 16.7)) - 0.5) * 0.048 * u_power;
 
-  // Curved diagonal glass reflection streak (top-right) + soft top-left rim sheen
   vec2 glarePos = uv - vec2(0.85, 0.81);
   float rotX = glarePos.x * 0.82 - glarePos.y * 0.57;
   float rotY = glarePos.x * 0.57 + glarePos.y * 0.82;
   float glareSpot = exp(-(rotX * rotX * 260.0 + rotY * rotY * 44.0));
   float softRim = exp(-pow(length((uv - vec2(0.18, 0.90)) * vec2(1.3, 2.4)), 2.0) * 6.0) * 0.11;
 
-  // Live sweeping red reflection on the glass when Alert Beacon is active
   float sweepAngle = u_time * 4.8;
   vec2 sweepDir = vec2(cos(sweepAngle), sin(sweepAngle));
   float sweepGlow = max(0.0, dot(normalize(centered + vec2(0.0001)), sweepDir));
@@ -85,22 +80,6 @@ const THEME_TINT: Record<CrtTheme, [number, number, number]> = {
   amber: [0.98, 0.72, 0.24],
 };
 
-let cachedWebGL2Support: boolean | null = null;
-function getWebGL2Snapshot(): boolean {
-  if (cachedWebGL2Support !== null) return cachedWebGL2Support;
-  if (typeof document === "undefined") return false;
-  try {
-    const canvas = document.createElement("canvas");
-    cachedWebGL2Support = Boolean(canvas.getContext("webgl2"));
-  } catch {
-    cachedWebGL2Support = false;
-  }
-  return cachedWebGL2Support;
-}
-
-const subscribeNoop = () => () => {};
-const getServerSnapshot = () => false;
-
 /**
  * pointer-events: none WebGL2/GLSL CRT glass shader overlay (ADR-0002),
  * with an automatic CSS fallback when prefers-reduced-motion is active or WebGL2 is unavailable.
@@ -112,11 +91,7 @@ export function CrtGlassOverlay({
   reducedMotion,
 }: CrtGlassOverlayProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const hasWebGL2 = useSyncExternalStore(
-    subscribeNoop,
-    getWebGL2Snapshot,
-    getServerSnapshot,
-  );
+  const hasWebGL2 = useHasWebGL2();
   const useShader = hasWebGL2 && !reducedMotion;
   const stateRef = useRef({ power, alertActive, theme });
 

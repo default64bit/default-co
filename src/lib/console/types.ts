@@ -12,6 +12,8 @@ export type SignalMode =
 export type PrinterState = "ready" | "printing" | "printed" | "dropping";
 export type TextSizeStep = 0 | 1 | 2;
 export type CrtTheme = "default" | "green" | "amber";
+export type SocialChannel = "github" | "linkedin" | "email";
+export type ActiveSubmenu = "menu" | "portfolios" | null;
 
 export type KeypadKey =
   | "Esc"
@@ -22,11 +24,17 @@ export type KeypadKey =
   | "Right"
   | "Enter";
 
+export type ActiveKeypadMap = Partial<Record<KeypadKey, boolean>>;
+
 export interface RecoilImpulse {
-  rx: number;
-  ry: number;
-  tz: number;
-  seq: number;
+  /** Pitch angle in degrees (positive = top edge pushes inward in CSS 3D). */
+  pitchDeg: number;
+  /** Yaw angle in degrees (positive = right edge pushes inward). */
+  yawDeg: number;
+  /** Depth push in pixels/units along Z. */
+  pushZ: number;
+  /** Monotonically increasing impulse sequence counter. */
+  sequence: number;
 }
 
 export interface ConsoleAudioHooks {
@@ -39,33 +47,27 @@ export interface ConsoleAudioHooks {
   onError?: () => void;
 }
 
-export type TerminalEntryKind =
-  | "menu"
-  | "about"
-  | "work-history"
-  | "portfolios"
-  | "portfolio-detail"
-  | "contact"
-  | "help"
-  | "whoami"
-  | "ls"
-  | "cat"
-  | "neofetch"
-  | "sudo"
-  | "theme"
-  | "cv"
-  | "error";
+export type TerminalEntryPayload =
+  | { kind: "menu"; routePath: "/" }
+  | { kind: "about"; routePath: "/about" }
+  | { kind: "work-history"; routePath: "/work-history" }
+  | { kind: "portfolios"; routePath: "/portfolios" }
+  | { kind: "portfolio-detail"; routePath: string; slug: string }
+  | { kind: "contact"; routePath: "/contact" }
+  | { kind: "help" }
+  | { kind: "whoami" }
+  | { kind: "ls" }
+  | { kind: "cat"; fileName: string }
+  | { kind: "neofetch" }
+  | { kind: "sudo"; message: string }
+  | { kind: "theme"; theme?: CrtTheme; message: string }
+  | { kind: "cv" }
+  | { kind: "error"; message: string };
 
-export interface TerminalEntry {
+export type TerminalEntry = TerminalEntryPayload & {
   id: string;
   command: string;
-  kind: TerminalEntryKind;
-  routePath?: string;
-  slug?: string;
-  fileName?: string;
-  message?: string;
-  theme?: CrtTheme;
-}
+};
 
 export interface MenuItem {
   readonly id: string;
@@ -82,6 +84,26 @@ export const MENU_ITEMS: readonly MenuItem[] = [
   { id: "help", label: "Help", command: "help", hint: "man page & easter eggs" },
   { id: "clear", label: "Clear", command: "clear", hint: "reset terminal history" },
 ] as const;
+
+export const KEYPAD_KEYS: readonly KeypadKey[] = [
+  "Esc",
+  "Up",
+  "Clear",
+  "Left",
+  "Down",
+  "Right",
+  "Enter",
+] as const;
+
+export const KEYPAD_GLYPH: Record<KeypadKey, string> = {
+  Esc: "Esc",
+  Up: "↑",
+  Clear: "Clear",
+  Left: "←",
+  Down: "↓",
+  Right: "→",
+  Enter: "Enter",
+};
 
 export const KEYPAD_IMPULSE: Record<KeypadKey, { x: number; y: number }> = {
   Esc: { x: 0.35, y: 0.12 },

@@ -1,10 +1,10 @@
 "use client";
 
 import { motion } from "motion/react";
-import type { BootPhase, PowerState } from "@/lib/console/types";
+import { PROFILE } from "@/content/site";
+import type { BootPhase } from "@/lib/console/types";
 
-interface BootSequenceOverlayProps {
-  power: PowerState;
+export interface BootSequenceOverlayProps {
   bootPhase: BootPhase;
   bootProgress: number;
   reducedMotion: boolean;
@@ -32,8 +32,8 @@ export function BootSequenceOverlay({
 
   return (
     <div
-      data-testid="boot-sequence"
-      data-boot-phase={bootPhase}
+      role="status"
+      aria-label={`Boot Sequence: ${bootPhase}`}
       onClick={onSkip}
       className="relative flex h-full w-full cursor-pointer flex-col items-center justify-center overflow-hidden bg-[#06090b] p-5 text-center select-none"
     >
@@ -48,7 +48,6 @@ export function BootSequenceOverlay({
           transition={{ duration: 0.62, ease: [0.22, 1, 0.36, 1] }}
           className="relative z-10 flex flex-col items-center gap-3"
         >
-          {/* Crisp pixel-art rocket */}
           <svg
             width="64"
             height="84"
@@ -82,7 +81,9 @@ export function BootSequenceOverlay({
 
           <div className="space-y-1 font-mono">
             <p className="text-[11px] tracking-[0.22em] text-[var(--crt-accent)]">
-              IGNITING DEFAULT.CO KERNEL
+              {bootPhase === "liftoff"
+                ? "LIFTOFF · LAUNCHING CONSOLE"
+                : "IGNITING DEFAULT.CO KERNEL"}
             </p>
             <p className="text-xs tracking-wider text-[var(--crt-heading)]">
               [{progressBar}] {bootProgress}%
@@ -114,19 +115,23 @@ export function BootSequenceOverlay({
         </div>
       ) : null}
 
-      {/* /Default Logo Reveal phase */}
-      {bootPhase === "logo" && (
+      {/* /Default Logo Reveal & Fade-Out phase */}
+      {(bootPhase === "logo" || bootPhase === "done") && (
         <motion.div
           initial={{ opacity: 0, scale: reducedMotion ? 1 : 0.94 }}
-          animate={{ opacity: 1, scale: 1 }}
-          transition={{ duration: reducedMotion ? 0.1 : 0.35 }}
+          animate={
+            bootPhase === "done"
+              ? { opacity: 0, scale: 1 }
+              : { opacity: 1, scale: 1 }
+          }
+          transition={{ duration: reducedMotion ? 0.08 : 0.3 }}
           className="relative z-30 space-y-2"
         >
           <p className="font-mono text-3xl font-bold tracking-tight text-[var(--crt-heading)] drop-shadow-[0_0_20px_rgba(125,249,190,0.45)] sm:text-4xl">
-            /Default
+            {PROFILE.brand}
           </p>
           <p className="font-mono text-[11px] tracking-[0.24em] text-[var(--crt-accent)] uppercase">
-            KASRA KESHVARDOOST · READY
+            {PROFILE.fullName.toUpperCase()} · READY
           </p>
         </motion.div>
       )}

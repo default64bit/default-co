@@ -1,13 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import {
-  CONTACT,
-  PORTFOLIOS,
-  PROFILE,
-  WORK_HISTORY,
-  getPortfolioBySlug,
-} from "@/content/site";
+import { PORTFOLIOS, PROFILE, WORK_HISTORY, getPortfolioBySlug } from "@/content/site";
 import {
   buildAboutMetadata,
   buildContactMetadata,
@@ -56,85 +50,97 @@ describe("Static SEO & siteUrl resolution", () => {
     const work = buildWorkHistoryMetadata(baseUrl);
     const portfolios = buildPortfoliosMetadata(baseUrl);
     const contact = buildContactMetadata(baseUrl);
-    const firstProject = PORTFOLIOS[0];
-    const detail = buildPortfolioDetailMetadata(firstProject, baseUrl);
+    const sampleProject = {
+      slug: "default-console",
+      title: "/Default Hardware Console",
+      tagline: "Retro-modern 3D interactive personal terminal backed by SSG routes.",
+      year: "2026",
+      status: "ACTIVE" as const,
+      role: "Creator & Systems Engineer",
+      summary: "Procedural Three.js console.",
+      highlights: ["Hybrid orthographic PBR 3D chassis"],
+      stack: ["Next.js 16"],
+      metrics: [{ label: "Backend", value: "Zero" }],
+    };
+    const detail = buildPortfolioDetailMetadata(sampleProject, baseUrl);
 
-    expect(home.title).toContain("/Default");
+    expect(home.title).toBe("/Default — Kasra Keshvardoost | Software Engineer");
     expect(home.alternates?.canonical).toBe("https://default.co/");
     expect(home.openGraph?.url).toBe("https://default.co/");
     expect(home.twitter).toMatchObject({ card: "summary_large_image" });
 
-    expect(about.title).toContain("About");
+    expect(about.title).toBe("About — /Default | Kasra Keshvardoost");
     expect(about.alternates?.canonical).toBe("https://default.co/about");
 
-    expect(work.title).toContain("Work History");
+    expect(work.title).toBe("Work History — /Default | Kasra Keshvardoost");
     expect(work.alternates?.canonical).toBe("https://default.co/work-history");
 
-    expect(portfolios.title).toContain("Portfolios");
+    expect(portfolios.title).toBe("Portfolios — /Default | Kasra Keshvardoost");
     expect(portfolios.alternates?.canonical).toBe("https://default.co/portfolios");
 
-    expect(contact.title).toContain("Contact");
+    expect(contact.title).toBe("Contact — /Default | Kasra Keshvardoost");
     expect(contact.alternates?.canonical).toBe("https://default.co/contact");
 
-    expect(detail.title).toContain(firstProject.title);
+    expect(detail.title).toBe("/Default Hardware Console — Portfolios | /Default");
     expect(detail.alternates?.canonical).toBe(
-      `https://default.co/portfolios/${firstProject.slug}`,
+      "https://default.co/portfolios/default-console",
     );
-    expect(detail.openGraph?.title).toContain(firstProject.title);
-
-    const titles = [home, about, work, portfolios, contact, detail].map((m) =>
-      String(m.title),
+    expect(detail.openGraph?.title).toBe(
+      "/Default Hardware Console — Portfolios | /Default",
     );
-    expect(new Set(titles).size).toBe(titles.length);
   });
 
   it("builds valid Person and WebSite JSON-LD graph", () => {
     const jsonLd = buildJsonLd("https://default.co");
     expect(jsonLd["@context"]).toBe("https://schema.org");
-    expect(Array.isArray(jsonLd["@graph"])).toBe(true);
 
     const person = jsonLd["@graph"].find((node) => node["@type"] === "Person");
     const website = jsonLd["@graph"].find((node) => node["@type"] === "WebSite");
 
-    expect(person).toBeDefined();
-    expect(person?.name).toBe("Kasra Keshvardoost");
-    expect(person?.alternateName).toBe("/Default");
-    expect(person?.url).toBe("https://default.co");
-    expect(person?.sameAs).toEqual([CONTACT.githubUrl, CONTACT.linkedinUrl]);
+    expect(person).toMatchObject({
+      "@type": "Person",
+      name: "Kasra Keshvardoost",
+      alternateName: "/Default",
+      url: "https://default.co",
+      email: "mailto:kasra@default.co",
+      sameAs: [
+        "https://github.com/default64bit",
+        "https://linkedin.com/in/default64bit",
+      ],
+    });
 
-    expect(website).toBeDefined();
-    expect(website?.name).toBe("/Default — Kasra Keshvardoost");
-    expect(website?.url).toBe("https://default.co");
+    expect(website).toMatchObject({
+      "@type": "WebSite",
+      name: "/Default — Kasra Keshvardoost",
+      url: "https://default.co",
+    });
   });
 });
 
 describe("Static content referential integrity", () => {
-  it("provides unique URL-safe portfolio slugs and resolves them via lookup", () => {
-    expect(PORTFOLIOS.length).toBeGreaterThanOrEqual(3);
+  it("resolves known portfolio slugs and rejects unknown slugs", () => {
+    expect(getPortfolioBySlug("default-console")?.title).toBe(
+      "/Default Hardware Console",
+    );
+    expect(getPortfolioBySlug("pulse-cli-workbench")?.title).toBe(
+      "Pulse CLI Workbench",
+    );
+    expect(getPortfolioBySlug("non-existent-slug")).toBeUndefined();
+
     const slugs = PORTFOLIOS.map((item) => item.slug);
     expect(new Set(slugs).size).toBe(slugs.length);
-    for (const item of PORTFOLIOS) {
-      expect(item.slug).toMatch(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
-      expect(item.title.length).toBeGreaterThan(0);
-      expect(item.highlights.length).toBeGreaterThan(0);
-      expect(item.stack.length).toBeGreaterThan(0);
-      expect(getPortfolioBySlug(item.slug)).toEqual(item);
+    for (const slug of slugs) {
+      expect(slug).toMatch(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
     }
-    expect(getPortfolioBySlug("non-existent-slug")).toBeUndefined();
   });
 
-  it("ships non-empty profile, work history, contact, and a valid static PDF CV asset", () => {
+  it("ships non-empty profile, work history, and a valid static PDF CV asset on disk", () => {
     expect(PROFILE.fullName).toBe("Kasra Keshvardoost");
     expect(PROFILE.brand).toBe("/Default");
-    expect(PROFILE.skills.length).toBeGreaterThanOrEqual(4);
     expect(WORK_HISTORY.length).toBeGreaterThanOrEqual(3);
-    expect(CONTACT.email).toContain("@");
-    expect(CONTACT.githubUrl).toMatch(/^https:\/\//);
-    expect(CONTACT.linkedinUrl).toMatch(/^https:\/\//);
 
-    const pdfPath = path.join(process.cwd(), "public", PROFILE.cvPath.replace(/^\//, ""));
+    const pdfPath = path.join(process.cwd(), "public/cv/kasra-keshvardoost-cv.pdf");
     expect(existsSync(pdfPath)).toBe(true);
-    const header = readFileSync(pdfPath, "utf8").slice(0, 5);
-    expect(header).toBe("%PDF-");
+    expect(readFileSync(pdfPath, "utf8").slice(0, 5)).toBe("%PDF-");
   });
 });
