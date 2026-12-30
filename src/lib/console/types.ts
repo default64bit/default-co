@@ -24,7 +24,8 @@ export type KeypadKey =
   | "Right"
   | "Enter";
 
-export type ActiveKeypadMap = Partial<Record<KeypadKey, boolean>>;
+export type Keycap = KeypadKey | "download";
+export type ActiveKeypadMap = Partial<Record<Keycap, boolean>>;
 
 export interface RecoilImpulse {
   /** Pitch angle in degrees (positive = top edge pushes inward in CSS 3D). */
@@ -79,10 +80,10 @@ export interface MenuItem {
 export const MENU_ITEMS: readonly MenuItem[] = [
   { id: "portfolios", label: "Portfolios", command: "portfolios", hint: "selected work & case studies" },
   { id: "contact", label: "Contact", command: "contact", hint: "email, socials & availability" },
+  { id: "clear", label: "Clear", command: "clear", hint: "reset terminal history" },
   { id: "work-history", label: "Work History", command: "work-history", hint: "career git-log timeline" },
   { id: "about", label: "About", command: "about", hint: "neofetch profile & skills" },
   { id: "help", label: "Help", command: "help", hint: "man page & easter eggs" },
-  { id: "clear", label: "Clear", command: "clear", hint: "reset terminal history" },
 ] as const;
 
 export const KEYPAD_KEYS: readonly KeypadKey[] = [
@@ -94,23 +95,3 @@ export const KEYPAD_KEYS: readonly KeypadKey[] = [
   "Right",
   "Enter",
 ] as const;
-
-export const KEYPAD_GLYPH: Record<KeypadKey, string> = {
-  Esc: "Esc",
-  Up: "↑",
-  Clear: "Clear",
-  Left: "←",
-  Down: "↓",
-  Right: "→",
-  Enter: "Enter",
-};
-
-export const KEYPAD_IMPULSE: Record<KeypadKey, { x: number; y: number }> = {
-  Esc: { x: 0.35, y: 0.12 },
-  Up: { x: 0.58, y: 0.12 },
-  Clear: { x: 0.82, y: 0.12 },
-  Left: { x: 0.35, y: 0.42 },
-  Down: { x: 0.58, y: 0.42 },
-  Right: { x: 0.82, y: 0.42 },
-  Enter: { x: 0.65, y: 0.72 },
-};

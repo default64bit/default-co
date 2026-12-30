@@ -15,7 +15,6 @@ export function HomeRouteView() {
   const { selectedMenuIndex, executeCommand } = useConsoleContext();
   return (
     <article>
-      <CommandPromptLine command="menu" />
       <LandingMenuView
         selectedIndex={selectedMenuIndex}
         isPrimaryHeading

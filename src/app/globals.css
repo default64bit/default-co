@@ -1,14 +1,15 @@
 @import "tailwindcss";
+@import "./console.css";
 
 :root,
 .console-theme-default {
-  --background: #090a0c;
+  --background: #181818;
   --foreground: #e6ecea;
-  --crt-bg: #080d0c;
+  --crt-bg: #111;
   --crt-surface: rgba(15, 24, 22, 0.55);
-  --crt-fg: #d2e0dc;
+  --crt-fg: #e8e8e8;
   --crt-heading: #f4faf8;
-  --crt-accent: #6ee7b7;
+  --crt-accent: #78ba94;
   --crt-accent-soft: rgba(110, 231, 183, 0.14);
   --crt-amber: #fbbf24;
   --crt-error: #fb7185;

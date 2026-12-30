@@ -42,43 +42,18 @@ export function BootSequenceOverlay({
         <motion.div
           animate={
             bootPhase === "liftoff" && !reducedMotion
-              ? { y: -240, scale: 1.06, opacity: 0.2 }
+              ? { y: "-310%", scale: 1.06, opacity: 0.15 }
               : { y: 0, scale: 1, opacity: 1 }
           }
-          transition={{ duration: 0.62, ease: [0.22, 1, 0.36, 1] }}
+          transition={{ duration: 0.57, ease: [0.54, 0, 0.76, 0.4] }}
           className="relative z-10 flex flex-col items-center gap-3"
         >
-          <svg
-            width="64"
-            height="84"
-            viewBox="0 0 16 21"
-            shapeRendering="crispEdges"
+          <motion.i
             aria-hidden="true"
-            className="drop-shadow-[0_0_14px_rgba(125,249,190,0.45)]"
-          >
-            <rect x="7" y="1" width="2" height="2" fill="#e4e4e7" />
-            <rect x="6" y="3" width="4" height="2" fill="#f4f4f5" />
-            <rect x="5" y="5" width="6" height="8" fill="#d4d4d8" />
-            <rect x="7" y="7" width="2" height="2" fill="#34d399" />
-            <rect x="3" y="10" width="2" height="4" fill="#ef4444" />
-            <rect x="11" y="10" width="2" height="4" fill="#ef4444" />
-            <rect x="6" y="13" width="4" height="2" fill="#52525b" />
-            <rect
-              x="6"
-              y="15"
-              width="4"
-              height={bootPhase === "liftoff" ? "4" : "2"}
-              fill="#f59e0b"
-            />
-            <rect
-              x="7"
-              y="17"
-              width="2"
-              height={bootPhase === "liftoff" ? "4" : "2"}
-              fill="#fef08a"
-            />
-          </svg>
-
+            className="launch-rocket"
+            animate={reducedMotion ? {} : { x: [0, 1, -1, 0] }}
+            transition={{ repeat: Infinity, duration: 0.12 }}
+          />
           <div className="space-y-1 font-mono">
             <p className="text-[11px] tracking-[0.22em] text-[var(--crt-accent)]">
               {bootPhase === "liftoff"
@@ -102,12 +77,12 @@ export function BootSequenceOverlay({
             <motion.div
               key={puff.id}
               initial={{ y: 80, opacity: 0, scale: 0.6 }}
-              animate={{ y: -140, opacity: [0, 0.92, 0.85], scale: 2.6 }}
+              animate={{ y: "-145%", opacity: [0, 0.92, 0.85], scale: 3.5 }}
               transition={{ duration: 0.64, delay: puff.delay, ease: "easeOut" }}
               style={{
                 left: `calc(50% + ${puff.x})`,
-                width: puff.size,
-                height: puff.size,
+                width: `${puff.size / 3}%`,
+                height: `${puff.size / 3}%`,
               }}
               className="absolute bottom-[-24px] -translate-x-1/2 rounded-sm bg-zinc-200/85 shadow-[0_0_24px_rgba(228,228,231,0.5)]"
             />
@@ -119,15 +94,11 @@ export function BootSequenceOverlay({
       {(bootPhase === "logo" || bootPhase === "done") && (
         <motion.div
           initial={{ opacity: 0, scale: reducedMotion ? 1 : 0.94 }}
-          animate={
-            bootPhase === "done"
-              ? { opacity: 0, scale: 1 }
-              : { opacity: 1, scale: 1 }
-          }
+          animate={bootPhase === "done" ? { opacity: 0, scale: 1 } : { opacity: 1, scale: 1 }}
           transition={{ duration: reducedMotion ? 0.08 : 0.3 }}
           className="relative z-30 space-y-2"
         >
-          <p className="font-mono text-3xl font-bold tracking-tight text-[var(--crt-heading)] drop-shadow-[0_0_20px_rgba(125,249,190,0.45)] sm:text-4xl">
+          <p className="launch-title text-[var(--crt-heading)] drop-shadow-[0_0_20px_rgba(125,249,190,0.45)]">
             {PROFILE.brand}
           </p>
           <p className="font-mono text-[11px] tracking-[0.24em] text-[var(--crt-accent)] uppercase">

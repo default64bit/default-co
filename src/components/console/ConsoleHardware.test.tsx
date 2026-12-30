@@ -63,6 +63,40 @@ describe("ConsoleShell — Hardware Modules, Power, Printer, Recoil & Persistenc
     expect(clearButton).toHaveAttribute("aria-pressed", "true");
   });
 
+  it("sinks on contact, stays down while held and releases on cancellation without acting", () => {
+    vi.useFakeTimers();
+    const onDownloadCv = vi.fn();
+    render(<ConsoleShell initialRoute="/" onDownloadCv={onDownloadCv} />);
+    const up = screen.getByRole("button", { name: "Navigation Keypad Up" });
+    fireEvent.pointerDown(up, { button: 0 });
+    act(() => vi.advanceTimersByTime(500));
+    expect(up).toHaveAttribute("aria-pressed", "true");
+    fireEvent.pointerUp(up);
+    act(() => vi.advanceTimersByTime(180));
+    expect(up).toHaveAttribute("aria-pressed", "false");
+
+    const pdf = screen.getByRole("button", { name: "Download PDF CV" });
+    fireEvent.pointerDown(pdf, { button: 0 });
+    expect(pdf).toHaveAttribute("data-pressed", "true");
+    fireEvent.pointerCancel(pdf);
+    act(() => vi.advanceTimersByTime(200));
+    expect(pdf).toHaveAttribute("data-pressed", "false");
+    expect(onDownloadCv).not.toHaveBeenCalled();
+  });
+
+  it("keeps the latest keystroke visible when typing quickly", () => {
+    vi.useFakeTimers();
+    render(<ConsoleShell initialRoute="/" />);
+    const input = screen.getByRole("textbox", { name: /command prompt/i });
+    fireEvent.change(input, { target: { value: "a" } });
+    act(() => vi.advanceTimersByTime(250));
+    fireEvent.change(input, { target: { value: "ab" } });
+    act(() => vi.advanceTimersByTime(150));
+    expect(screen.getByLabelText("Signal Monitor (typing)")).toBeInTheDocument();
+    act(() => vi.advanceTimersByTime(900));
+    expect(screen.getByLabelText("Signal Monitor (idle)")).toBeInTheDocument();
+  });
+
   it("enforces 2-step Safety Cover -> Alert Beacon -> Power Switch shutdown and Boot Sequence", () => {
     vi.useFakeTimers();
     const onSafetyCoverToggle = vi.fn();
@@ -187,6 +221,11 @@ describe("ConsoleShell — Hardware Modules, Power, Printer, Recoil & Persistenc
     expect(screen.getByLabelText("Thermal Printer status PRINTING")).toBeInTheDocument();
     expect(screen.getByLabelText("Signal Monitor (printing)")).toBeInTheDocument();
 
+    expect(downloadBtn).toHaveAttribute("data-pressed", "true");
+    act(() => vi.advanceTimersByTime(300));
+    expect(downloadBtn).toHaveAttribute("data-pressed", "false");
+    expect(downloadBtn).toBeDisabled();
+
     // Typing and running `cv` while already printing must NOT overwrite Signal Monitor or duplicate trigger
     const input = screen.getByRole("textbox", { name: /command prompt/i });
     fireEvent.change(input, { target: { value: "cv" } });
@@ -201,7 +240,7 @@ describe("ConsoleShell — Hardware Modules, Power, Printer, Recoil & Persistenc
 
     // Printing -> printed -> dropping -> ready
     act(() => {
-      vi.advanceTimersByTime(1250);
+      vi.advanceTimersByTime(950);
     });
     expect(screen.getByLabelText("Thermal Printer status PRINTED")).toBeInTheDocument();
     expect(screen.getByLabelText("Signal Monitor (printed)")).toBeInTheDocument();
@@ -223,7 +262,64 @@ describe("ConsoleShell — Hardware Modules, Power, Printer, Recoil & Persistenc
     expect(screen.getByText(/Thermal Printer engaged/i)).toBeInTheDocument();
   });
 
+  it.each(["Up", "Enter", "download"])("tilts %s without activating it or moving the chassis", (key) => {
+    vi.useFakeTimers();
+    let hardware!: ConsoleHardwareState;
+    const SpyViewport = ({ state }: { state: ConsoleHardwareState }) => {
+      hardware = state;
+      return null;
+    };
+    const onDownloadCv = vi.fn();
+    render(<ConsoleShell initialRoute="/" HardwareViewport={SpyViewport} onDownloadCv={onDownloadCv} />);
+    const name = key === "download" ? "Download PDF CV" : `Navigation Keypad ${key}`;
+    const button = screen.getByRole("button", { name });
+    vi.spyOn(button, "getBoundingClientRect").mockReturnValue(new DOMRect(10, 20, 120, 80));
+    const point = { clientX: 40, clientY: 80 };
+    fireEvent.pointerMove(button, point);
+    expect(hardware.keyContact.get()).toEqual({ key, x: -0.5, y: 0.5, down: false });
+    expect(hardware.activeKeys).toEqual({});
+    expect(hardware.recoil.sequence).toBe(0);
+    fireEvent.pointerDown(button, { ...point, button: 0 });
+    expect(hardware.keyContact.get()?.down).toBe(true);
+    fireEvent.pointerCancel(button);
+    act(() => vi.advanceTimersByTime(200));
+    expect(hardware.keyContact.get()).toBeNull();
+    expect(hardware.activeKeys).toHaveProperty(key, false);
+    expect(onDownloadCv).not.toHaveBeenCalled();
+    expect(hardware.recoil.sequence).toBe(0);
+  });
+
+  it.each([false, true])("tracks local pressure on a single Social Deck key (mobile %s)", (mobile) => {
+    mockMatchMedia(false, mobile);
+    let hardware!: ConsoleHardwareState;
+    const SpyViewport = ({ state }: { state: ConsoleHardwareState }) => {
+      hardware = state;
+      return null;
+    };
+    render(<ConsoleShell initialRoute="/" HardwareViewport={SpyViewport} />);
+    const link = screen.getByRole("link", { name: "Social Deck LinkedIn" });
+    const size = mobile ? 52 : 100;
+    vi.spyOn(link, "getBoundingClientRect").mockReturnValue(new DOMRect(10, 20, size, size));
+    const point = { clientX: 10 + size * 0.75, clientY: 20 + size * 0.25 };
+    fireEvent.pointerMove(link, point);
+    expect(hardware.keyContact.get()).toEqual({ key: "linkedin", x: 0.5, y: -0.5, down: false });
+    fireEvent.pointerDown(link, { ...point, button: 0 });
+    fireEvent.pointerMove(link, { clientX: 10, clientY: 20 + size });
+    expect(hardware.keyContact.get()).toEqual({ key: "linkedin", x: -1, y: 1, down: true });
+    fireEvent.pointerCancel(link);
+    expect(hardware.keyContact.get()).toBeNull();
+    expect(hardware.activeSocial).toBeNull();
+    expect(hardware.recoil.sequence).toBe(0);
+    fireEvent.pointerDown(link, { ...point, button: 0, pointerType: "touch" });
+    fireEvent.pointerUp(link, { ...point, pointerType: "touch" });
+    expect(hardware.keyContact.get()).toBeNull();
+    fireEvent.pointerMove(link, point);
+    fireEvent.pointerLeave(link);
+    expect(hardware.keyContact.get()).toBeNull();
+  });
+
   it("wires Social Deck links with external targets, mailto, and Chassis Recoil", () => {
+    vi.useFakeTimers();
     let latestState: ConsoleHardwareState | null = null;
     const SpyViewport = ({ state }: { state: ConsoleHardwareState }) => {
       latestState = state;
@@ -248,6 +344,33 @@ describe("ConsoleShell — Hardware Modules, Power, Printer, Recoil & Persistenc
     expect(latestState!.recoil.sequence).toBe(0);
     fireEvent.click(github);
     expect(latestState!.recoil.sequence).toBe(1);
+    act(() => vi.advanceTimersByTime(70));
+    fireEvent.click(linkedin);
+    act(() => vi.advanceTimersByTime(90));
+    expect(linkedin).toHaveAttribute("data-pressed", "true");
+    act(() => vi.advanceTimersByTime(100));
+    expect(linkedin).toHaveAttribute("data-pressed", "false");
+  });
+
+  it.each([false, true])("turns the size dial by drag, arrows and tap (mobile %s)", (mobile) => {
+    mockMatchMedia(false, mobile);
+    render(<ConsoleShell initialRoute="/" />);
+    const knob = screen.getByRole("button", { name: "Cycle text size" });
+    const main = screen.getByRole("main", { name: "CRT Screen" });
+    expect(knob).toHaveAccessibleDescription("Medium text");
+    fireEvent.keyDown(knob, { key: "ArrowDown" });
+    expect(main).toHaveAttribute("data-size", "0");
+    expect(screen.queryByLabelText("Signal Monitor (typing)")).toBeNull();
+    fireEvent.keyDown(knob, { key: "ArrowRight" });
+    expect(main).toHaveAttribute("data-size", "1");
+    fireEvent.pointerDown(knob, { pointerId: 1, button: 0, clientX: 20, clientY: 48 });
+    fireEvent.pointerMove(knob, { pointerId: 1, clientX: 20, clientY: 17 });
+    fireEvent.pointerUp(knob, { pointerId: 1 });
+    fireEvent.click(knob, { detail: 1 });
+    expect(main).toHaveAttribute("data-size", "2");
+    expect(knob).toHaveAccessibleDescription("Large text");
+    fireEvent.click(knob);
+    expect(main).toHaveAttribute("data-size", "0");
   });
 
   it("persists Text-Size Wheel step (across SM/MD/LG) and CRT theme in localStorage across reloads", async () => {
@@ -331,6 +454,64 @@ describe("ConsoleShell — Hardware Modules, Power, Printer, Recoil & Persistenc
 
     fireEvent.click(screen.getByRole("button", { name: "Navigation Keypad Enter" }));
     expect(latestState!.recoil.sequence).toBe(0);
+  });
+
+  it("swaps the mobile keypad for the CV printer and keeps it visible during printing", () => {
+    mockMatchMedia(false, true);
+    vi.useFakeTimers();
+    const download = vi.fn();
+    render(<ConsoleShell initialRoute="/" onDownloadCv={download} />);
+    const toggle = screen.getByRole("switch", { name: "Keyboard / CV" });
+    expect(toggle).not.toBeChecked();
+    expect(screen.queryByRole("group", { name: "Thermal Printer" })).toBeNull();
+    fireEvent.click(toggle);
+    expect(toggle).toBeChecked();
+    expect(screen.queryByRole("group", { name: "Navigation Keypad" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Download PDF CV" }));
+    expect(download).toHaveBeenCalledOnce();
+    expect(toggle).toBeDisabled();
+    act(() => vi.advanceTimersByTime(2700));
+    fireEvent.click(toggle);
+    expect(screen.getByRole("group", { name: "Navigation Keypad" })).toBeVisible();
+
+    const input = screen.getByRole("textbox", { name: "Command prompt" });
+    fireEvent.change(input, { target: { value: "cv" } });
+    fireEvent.submit(input.closest("form")!);
+    expect(toggle).toBeChecked();
+    expect(screen.getByLabelText("Thermal Printer status PRINTING")).toBeVisible();
+  });
+
+  it("keeps the menu in the same order as the console artwork", () => {
+    render(<ConsoleShell initialRoute="/" />);
+    const menu = screen.getByRole("region", { name: "Default Console Home Menu" });
+    expect(Array.from(menu.querySelectorAll("button"), button => button.textContent?.trim()))
+      .toEqual(["Portfolios", "Contact", "Clear", "Work History", "About", "Help"]);
+  });
+
+  it("tilts toward the left and right sides of the portrait keypad", () => {
+    mockMatchMedia(false, true);
+    let yaw = 0;
+    function Viewport({ state }: { state: ConsoleHardwareState }) {
+      yaw = state.recoil.yawDeg;
+      return null;
+    }
+    render(<ConsoleShell initialRoute="/" HardwareViewport={Viewport} />);
+    fireEvent.click(screen.getByRole("button", { name: "Navigation Keypad Left" }));
+    expect(yaw).toBeLessThan(0);
+    fireEvent.keyDown(window, { key: "Enter" });
+    expect(yaw).toBeGreaterThan(0);
+  });
+
+  it("returns the printer to ready when a reboot interrupts the feed", () => {
+    vi.useFakeTimers();
+    render(<ConsoleShell initialRoute="/" onDownloadCv={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Download PDF CV" }));
+    const input = screen.getByRole("textbox", { name: "Command prompt" });
+    fireEvent.change(input, {target: {value: "reboot"}});
+    fireEvent.submit(input.closest("form")!);
+    fireEvent.keyDown(window, {key:"Escape"});
+    expect(screen.getByRole("button", {name: "Download PDF CV"})).toBeEnabled();
+    expect(screen.getByLabelText("Thermal Printer status READY")).toBeVisible();
   });
 
   it("uses portrait layout on mobile viewports without auto-focusing the prompt input", () => {

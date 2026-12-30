@@ -1,0 +1,52 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="112.66" height="114.746" viewBox="0 0 112.66 114.746" fill="none" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="Warm paper &#194;&#183; tear edge" filter="url(#filter0_din_0_226)">
+<use xlink:href="#stroke0_0_226" fill="url(#paint0_linear_0_226)"/>
+<use xlink:href="#stroke0_0_226" fill="url(#paint1_linear_0_226)"/>
+</g>
+<defs>
+<filter id="filter0_din_0_226" x="0" y="0" width="112.66" height="114.746" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+<feFlood flood-opacity="0" result="BackgroundImageFix"/>
+<feColorMatrix in="SourceAlpha" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 127 0" result="hardAlpha"/>
+<feOffset dy="2.08629"/>
+<feGaussianBlur stdDeviation="1.39086"/>
+<feColorMatrix type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.28 0"/>
+<feBlend mode="normal" in2="BackgroundImageFix" result="effect1_dropShadow_0_226"/>
+<feBlend mode="normal" in="SourceGraphic" in2="BackgroundImageFix" result="shape"/>
+<feColorMatrix in="SourceAlpha" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 127 0" result="hardAlpha"/>
+<feOffset dy="0.764975"/>
+<feGaussianBlur stdDeviation="0.382487"/>
+<feComposite in2="hardAlpha" operator="arithmetic" k2="-1" k3="1"/>
+<feColorMatrix type="matrix" values="0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0.7 0"/>
+<feBlend mode="normal" in2="shape" result="effect2_innerShadow_0_226"/>
+<feTurbulence type="fractalNoise" baseFrequency="2.0111277103424072 2.0111277103424072" stitchTiles="stitch" numOctaves="3" result="noise" seed="0" />
+<feColorMatrix in="noise" type="luminanceToAlpha" result="alphaNoise" />
+<feComponentTransfer in="alphaNoise" result="coloredNoise1">
+<feFuncA type="discrete" tableValues="1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 "/>
+</feComponentTransfer>
+<feComposite operator="in" in2="effect2_innerShadow_0_226" in="coloredNoise1" result="noise1Clipped" />
+<feFlood flood-color="rgba(56, 43, 20, 0.085)" result="color1Flood" />
+<feComposite operator="in" in2="noise1Clipped" in="color1Flood" result="color1" />
+<feMerge result="effect3_noise_0_226">
+<feMergeNode in="effect2_innerShadow_0_226" />
+<feMergeNode in="color1" />
+</feMerge>
+<feBlend mode="normal" in="effect3_noise_0_226" in2="effect1_dropShadow_0_226" result="effect3_noise_0_226"/>
+</filter>
+<linearGradient id="paint0_linear_0_226" x1="56.3299" y1="0.695431" x2="56.3299" y2="109.878" gradientUnits="userSpaceOnUse">
+<stop stop-color="#DEDCD0"/>
+<stop offset="0.22" stop-color="#F9F6EC"/>
+<stop offset="0.65" stop-color="#E5E0D5"/>
+<stop offset="0.83" stop-color="#FAF7ED"/>
+<stop offset="0.95" stop-color="#E9E5D9"/>
+<stop offset="1" stop-color="#D4CFC5"/>
+</linearGradient>
+<linearGradient id="paint1_linear_0_226" x1="2.78173" y1="55.2868" x2="109.878" y2="55.2868" gradientUnits="userSpaceOnUse">
+<stop stop-color="#886F51" stop-opacity="0.13"/>
+<stop offset="0.15" stop-color="white" stop-opacity="0.04"/>
+<stop offset="0.58" stop-color="white" stop-opacity="0.12"/>
+<stop offset="0.92" stop-color="#543C14" stop-opacity="0.04"/>
+<stop offset="1" stop-color="white" stop-opacity="0.65"/>
+</linearGradient>
+<path id="stroke0_0_226" d="M2.78173 0.695431H109.878V108.069L107.966 109.878L106.053 108.069L104.141 109.878L102.228 108.069L100.316 109.878L98.4036 108.069L96.4911 109.878L94.5787 108.069L92.6662 109.878L90.7538 108.069L88.8414 109.878L86.9289 108.069L85.0165 109.878L83.1041 108.069L81.1916 109.878L79.2792 108.069L77.3667 109.878L75.4543 108.069L73.5419 109.878L71.6294 108.069L69.717 109.878L67.8046 108.069L65.8921 109.878L63.9797 108.069L62.0673 109.878L60.1548 108.069L58.2424 109.878L56.3299 108.069L54.4175 109.878L52.5051 108.069L50.5926 109.878L48.6802 108.069L46.7678 109.878L44.8553 108.069L42.9429 109.878L41.0305 108.069L39.118 109.878L37.2056 108.069L35.2931 109.878L33.3807 108.069L31.4683 109.878L29.5558 108.069L27.6434 109.878L25.731 108.069L23.8185 109.878L21.9061 108.069L19.9937 109.878L18.0812 108.069L16.1688 109.878L14.2563 108.069L12.3439 109.878L10.4315 108.069L8.51904 109.878L6.6066 108.069L4.69416 109.878L2.78173 108.069V0.695431Z"/>
+</defs>
+</svg>

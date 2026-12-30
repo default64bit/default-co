@@ -12,18 +12,6 @@ import {
 import { MENU_ITEMS, type TerminalEntry } from "@/lib/console/types";
 import { useConsoleContext } from "./ConsoleContext";
 
-const ASCII_EMBLEM = `      -#####=
-     -#######-
-  +###=  -######:
-  ####* -#####%-.......
-  ####*######:=#############-
-  ####* =%#-  =#############-
- :*%= #####     ...:*#:.....
-=####%==+++-       +####*.
- :*####%=           =%####+.
-   .*####%=           =%####+.
-     .*####*.        .####-=%####*.`;
-
 const MONOGRAM_ASCII = ` ╔═══════════╗
  ║  /Default ║
  ║  64-BIT   ║
@@ -54,71 +42,24 @@ export function LandingMenuView({
   isPrimaryHeading?: boolean;
   onSelectCommand?: (cmd: string) => void;
 }) {
-  const Heading = isPrimaryHeading ? "h1" : "h2";
-
   return (
-    <section
-      aria-label="Default Console Home Menu"
-      className="space-y-3 border border-[var(--crt-border)] bg-[var(--crt-surface)] p-3"
-    >
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--crt-border)] pb-2 text-[0.78em] opacity-80">
-        <span>SESSION // TTY0 · default.co</span>
-        <span className="text-[var(--crt-accent)]">ONLINE · READY</span>
-      </div>
-
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
-        <pre
-          aria-hidden="true"
-          className="overflow-x-auto text-[0.65em] leading-[1.15] text-[var(--crt-accent)] opacity-90 select-none"
-        >
-          {ASCII_EMBLEM}
-        </pre>
-
-        <div className="flex flex-col justify-between space-y-2.5">
-          <div>
-            <Heading className="font-mono text-[1.25em] font-bold tracking-tight text-[var(--crt-heading)]">
-              {PROFILE.brand}
-            </Heading>
-            <p className="text-[0.88em] text-[var(--crt-fg)]">{PROFILE.fullName}</p>
-            <p className="text-[0.78em] opacity-75">{PROFILE.tagline}</p>
-          </div>
-
-          <div className="border-t border-dashed border-[var(--crt-border)] pt-2">
-            <p className="mb-1.5 text-[0.74em] uppercase tracking-wider opacity-65">
-              Quick Commands (↑/↓ + Enter or Click)
-            </p>
-            <ul className="space-y-0.5" role="list">
-              {MENU_ITEMS.map((item, idx) => {
-                const selected = idx === selectedIndex;
-                return (
-                  <li key={item.id}>
-                    <button
-                      type="button"
-                      aria-current={selected ? "true" : undefined}
-                      onClick={() => onSelectCommand?.(item.command)}
-                      className={`flex w-full items-center justify-between gap-2 px-1.5 py-0.5 text-left transition-colors ${
-                        selected
-                          ? "bg-[var(--crt-accent-soft)] text-[var(--crt-accent)] font-semibold"
-                          : "text-[var(--crt-fg)] hover:bg-white/5"
-                      }`}
-                    >
-                      <span>
-                        <span className="mr-1.5 inline-block w-3">
-                          {selected ? ">" : " "}
-                        </span>
-                        {item.label}
-                      </span>
-                      <span className="hidden text-[0.75em] opacity-60 sm:inline">
-                        {item.hint}
-                      </span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-        </div>
-      </div>
+    <section aria-label="Default Console Home Menu" className="landing-menu">
+      {isPrimaryHeading && <h1 className="sr-only">{PROFILE.brand}</h1>}
+      <p className="sr-only">Quick Commands (↑/↓ + Enter or Click)</p>
+      <ul role="list">
+        {MENU_ITEMS.map((item, index) => (
+          <li key={item.id}>
+            <button
+              type="button"
+              aria-current={index === selectedIndex ? "true" : undefined}
+              title={item.hint}
+              onClick={() => onSelectCommand?.(item.command)}
+            >
+              {item.label}
+            </button>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }
@@ -176,9 +117,9 @@ export function AboutView({ isPrimaryHeading = false }: { isPrimaryHeading?: boo
         </p>
         <ul className="space-y-1 text-[0.82em]">
           {PROFILE.skills.map((skill) => (
-            <li key={skill.label} className="flex items-center justify-between gap-2">
+            <li key={skill.label} className="skill-bar flex items-center justify-between gap-2">
               <span className="min-w-[9.5rem] text-[var(--crt-fg)]">{skill.label}</span>
-              <span className="font-mono text-[var(--crt-accent)]" aria-hidden="true">
+              <span className="whitespace-nowrap font-mono text-[var(--crt-accent)]" aria-hidden="true">
                 {renderSkillBar(skill.level)}
               </span>
               <span className="min-w-[2.5rem] text-right opacity-75">{skill.years}</span>

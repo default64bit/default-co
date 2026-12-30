@@ -1,0 +1,1047 @@
+/* Each length in the assembly scales from the same artboard as the 3D camera. */
+.console-page {
+  display: grid;
+  place-items: center;
+  min-height: 100svh;
+  overflow: clip;
+  padding: 2svh 0 4svh;
+  background: #181818;
+  transition: background 0.6s;
+}
+.console-size {
+  width: min(100vw, 1280px);
+  container-type: inline-size;
+  perspective: 1600px;
+}
+.console-body {
+  --u: calc(100cqw / var(--artboard));
+  --k: var(--u);
+  left: 0;
+  position: relative;
+  isolation: isolate;
+  filter: drop-shadow(0 calc(38 * var(--u)) calc(25 * var(--u)) #0009);
+}
+.masthead {
+  position: relative;
+  color: #fff;
+  letter-spacing: 0.01em;
+  text-align: center;
+  margin-bottom: clamp(2.5cqw, calc(31svh - 25cqw), 9cqw);
+}
+.masthead div {
+  font:
+    400 min(14.43cqw, max(86px, 12.62svh)) / 1.1 var(--font-display),
+    monospace;
+  letter-spacing: 0.01em;
+}
+.masthead p {
+  position: relative;
+  width: fit-content;
+  margin: 0 auto;
+  transform: translateX(-0.13em);
+  font:
+    400 min(8.12cqw, max(48px, 7.1svh)) / 1 var(--font-terminal),
+    monospace;
+  letter-spacing: 0.01em;
+  color: #7d7d7d;
+}
+.masthead i,
+.launch-rocket {
+  display: block;
+  background: url(/console/rocket.png) center / contain no-repeat;
+  mask: url(/console/rocket-mask.png) center / contain no-repeat;
+  filter: grayscale(1);
+  image-rendering: pixelated;
+}
+.masthead i {
+  position: absolute;
+  left: 101%;
+  top: 16%;
+  width: 0.78em;
+  height: 0.78em;
+  transform: rotate(23.47deg);
+}
+.chassis {
+  position: absolute;
+  left: calc(27 * var(--u));
+  right: calc(27 * var(--u));
+  height: calc(853 * var(--u));
+  background: url(/console/shell.svg) right / calc(1214 * var(--u)) 100% no-repeat;
+}
+[data-mobile="false"] .chassis::before {
+  content: "";
+  position: absolute;
+  inset: 0 calc(625 * var(--u)) 0 0;
+  background: url(/console/shell.svg) left / calc(100% * 1214 / 589) 100% no-repeat;
+}
+.console-page[data-mobile="true"] {
+  padding: 2svh 0 2.5svh;
+}
+.console-page[data-mobile="true"] .console-size {
+  width: min(85.64vw, 410px, max(300px, 38.3svh));
+}
+[data-mobile="true"] .console-body {
+  --u: calc(100cqw / 334);
+  left: 0;
+  --k: calc(0.69543 * var(--u));
+  filter: drop-shadow(0 18px 12px #0008);
+}
+[data-mobile="true"] .masthead {
+  margin-bottom: clamp(10cqw, calc(75svh - 188cqw), 18cqw);
+}
+[data-mobile="true"] .masthead div {
+  font-size: 18.26cqw;
+  transform: translate(-0.15em, -0.03em);
+}
+[data-mobile="true"] .masthead p {
+  font-size: 9.88cqw;
+  transform: translate(-0.88em, -0.08em);
+}
+[data-mobile="true"] .masthead i {
+  width: 1.12em;
+  height: 1.12em;
+  top: 0;
+  transform: rotate(34.85deg);
+  mask-image: url(/console/mobile-rocket-mask.png);
+}
+[data-mobile="true"] .chassis {
+  inset: 0;
+  width: auto;
+  height: auto;
+  border-radius: 10% / 5%;
+  background: #232323;
+}
+.console-page[data-power="off"] {
+  background: #0c0b0e;
+}
+[data-power="off"] .masthead {
+  opacity: 0.38;
+}
+.masthead,
+.console-body {
+  transition:
+    opacity 0.4s,
+    filter 0.45s;
+}
+[data-power="off"][data-alert="false"] .console-body {
+  filter: brightness(0.55) drop-shadow(0 20px 20px #0009);
+}
+
+/* Terminal glass, live prompt and scrollback */
+.crt-screen-frame {
+  --pad: calc(29 * var(--u));
+  --menu-size: calc(40 * var(--u));
+  --step: 1;
+  --rim: calc(14 * var(--u));
+  border-radius: calc(30 * var(--u));
+  box-shadow:
+    0 0 0 var(--rim) #020202,
+    inset 0 0 16px #0007,
+    inset 0 1px 1px #ffffff12;
+  font-size: calc(clamp(14px, 20 * var(--u), 22px) * var(--step));
+  line-height: 1.5;
+}
+.crt-screen-frame[data-size="0"] {
+  --step: 0.86;
+}
+.crt-screen-frame[data-size="2"] {
+  --step: 1.16;
+}
+.crt-glass[data-renderer="css"] {
+  background:
+    linear-gradient(135deg, #ffffff0e, transparent 25%),
+    radial-gradient(ellipse, transparent 60%, #0006);
+  box-shadow:
+    inset 0 1px 1px #ffffff4d,
+    inset 0 0 0 1px #ffffff18;
+}
+[data-alert="true"] .crt-glass[data-renderer="css"] {
+  background: radial-gradient(circle at 82% 18%, #ff304038, transparent 55%);
+}
+.crt-glass[data-renderer="css"]::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  right: 9%;
+  top: 3%;
+  width: 2.3%;
+  height: 10%;
+  background: #edffff8a;
+  border-radius: 40%;
+  transform: rotate(-31deg);
+  filter: blur(calc(6 * var(--u)));
+  box-shadow: calc(9 * var(--u)) 0 calc(7 * var(--u)) #d6ffff7a;
+  z-index: 25;
+}
+.history {
+  position: relative;
+  padding: var(--pad);
+  scrollbar-width: thin;
+  scrollbar-color: var(--crt-border) transparent;
+  overflow-wrap: anywhere;
+}
+.prompt {
+  padding: 0.6em var(--pad);
+  color: var(--crt-fg);
+  gap: 0.3em;
+  background: #0003;
+  border-top: 1px solid var(--crt-border);
+}
+.prompt span {
+  color: var(--crt-accent);
+  margin-left: 0.18em;
+}
+.input-slot {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+.input-slot input {
+  display: block;
+  min-width: 0;
+  line-height: 1;
+}
+.input-slot i {
+  position: absolute;
+  pointer-events: none;
+  top: 50%;
+  transform: translateY(-50%);
+  height: 0.69em;
+  width: 0.25em;
+  background: currentColor;
+  animation: cursor-pulse 0.981s infinite;
+}
+.input-slot:has(i) input {
+  caret-color: transparent;
+}
+@keyframes cursor-pulse {
+  0%,
+  43% {
+    opacity: 0.1;
+    animation-timing-function: cubic-bezier(0.5, 0, 0.5, 1);
+  }
+  87%,
+  100% {
+    opacity: 1;
+  }
+}
+.crt-screen-frame[data-home="true"]:has(.landing-menu) .prompt,
+.landing-menu {
+  font:
+    400 calc(var(--menu-size) * var(--step)) / 1.075 var(--font-terminal),
+    monospace;
+  letter-spacing: -0.02em;
+  text-shadow: 0 0 0.045em currentColor;
+}
+[data-home="true"]:has(.landing-menu) .prompt {
+  order: -1;
+  border: none;
+  background: none;
+  padding: calc(25 * var(--u)) var(--pad) 0;
+  gap: 0.18em;
+}
+[data-home="true"]:has(.landing-menu) .history {
+  padding-top: calc(10 * var(--u));
+}
+.console-theme-default .prompt span {
+  color: #4b8863;
+}
+.landing-menu button {
+  display: block;
+  width: 100%;
+  position: relative;
+  padding-left: 0.74em;
+  text-align: left;
+  cursor: pointer;
+  transition: color 0.12s;
+}
+.landing-menu button:is([aria-current], :hover, :focus-visible) {
+  color: var(--crt-accent);
+}
+.console-theme-default .landing-menu button:is([aria-current], :hover, :focus-visible) {
+  color: #608fac;
+}
+.landing-menu button[aria-current]::before {
+  content: ">";
+  position: absolute;
+  left: -0.04em;
+}
+[data-mobile="true"] .crt-screen-frame {
+  --pad: calc(16 * var(--u));
+  --menu-size: calc(24 * var(--u));
+  --rim: calc(7 * var(--u));
+  font-size: calc(14px * var(--step));
+  border-radius: calc(18 * var(--u));
+}
+[data-mobile="true"] .crt-glass[data-renderer="css"]::after {
+  width: 3%;
+  height: 12%;
+  filter: blur(3px);
+}
+[data-mobile="true"] [data-home="true"]:has(.landing-menu) .prompt {
+  padding-top: calc(18 * var(--u));
+}
+[data-mobile="true"] [data-home="true"]:has(.landing-menu) .history {
+  padding-top: calc(15 * var(--u));
+  padding-bottom: 0;
+}
+[data-mobile="true"] .landing-menu button {
+  line-height: 1.45;
+  padding-left: 0.86em;
+}
+[data-mobile="true"] .input-slot i {
+  animation-duration: 2s;
+}
+[data-mobile="true"] [data-size="2"] .landing-menu button {
+  line-height: 1.28;
+}
+[data-mobile="true"] .history .skill-bar {
+  font-size: 0.9em;
+}
+[data-mobile="true"] .history .skill-bar > :first-child {
+  min-width: 0;
+  flex: 1;
+}
+[data-mobile="true"] .history .skill-bar > :last-child {
+  min-width: 2em;
+}
+[data-mobile="true"] .prompt input {
+  font-size: max(16px, 1em);
+}
+
+/* The legends remain native controls above the WebGL surfaces. */
+.hardware {
+  font-family: var(--font-legends), monospace;
+  color: #f0efec;
+  user-select: none;
+}
+.hardware :is(button, a) {
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.hardware :disabled {
+  cursor: default;
+}
+.hardware :focus-visible {
+  outline: 2px solid #a6e2fc;
+  outline-offset: 3px;
+}
+.hardware
+  :is(
+    .wheel,
+    .rocker,
+    .power-label,
+    .well,
+    .cap,
+    .social,
+    .printer-status,
+    .outlet,
+    .module-switch,
+    .signal
+  ) {
+  position: absolute;
+}
+.hardware :is(.wheel, .rocker, .cap, .social, .printer-status, .module-switch, .signal) {
+  z-index: 3;
+}
+/* The stationary button owns focus and hit testing. Only its face
+   follows the key through the socket (same cubic curves as Key in R3F). */
+.cap {
+  --stroke: calc(12 * var(--k));
+  --surface: #383d40;
+  padding: 0;
+  border-radius: calc(9 * var(--k));
+  background: linear-gradient(#040506 68%, #1d2021 82%, #101113);
+  box-shadow:
+    0 2px 2px #000d,
+    0 5px 6px #0008;
+  font-size: calc(17 * var(--k));
+  font-weight: 600;
+  -webkit-tap-highlight-color: transparent;
+}
+.cap-Esc,
+.cap-Clear {
+  --surface: #2a2c2e;
+}
+.cap-Enter,
+.cap-download {
+  --surface: #53776a;
+}
+.cap-face {
+  position: absolute;
+  inset: 0 0 var(--stroke);
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  border-radius: inherit;
+  color: #edece4;
+  text-shadow: 0 1px 1px #0009;
+  background:
+    linear-gradient(157deg, #ffffff0d, transparent 42%, #0003),
+    url(/console/mould-grain.svg) center / 115px,
+    var(--surface);
+  background-blend-mode: normal, overlay, normal;
+  box-shadow:
+    inset 0 0 0 calc(85 * var(--k)) transparent,
+    inset 1px 0 1px #ffffff18,
+    inset 0 1px 0 #efffff54,
+    inset -1px -1px 1px #0006,
+    0 calc(5 * var(--k)) calc(5 * var(--k)) #0008;
+  transition:
+    translate 215ms cubic-bezier(0.333, 0.86, 0.667, 1.16),
+    scale 215ms cubic-bezier(0.333, 0.86, 0.667, 1.16),
+    transform 120ms ease-out,
+    box-shadow 175ms;
+}
+@media (prefers-reduced-motion: no-preference) {
+  /* Mirror the 3D pivot on the legends and the CSS-only key face. */
+  .cap:enabled .cap-face {
+    --tx: calc(var(--touch-x, 0) * var(--lean, 1));
+    --ty: calc(var(--touch-y, 0) * var(--lean, 1));
+    transform: translate(calc(1.25 * var(--k) * var(--tx)), calc(1.5 * var(--k) * var(--ty)))
+      rotateZ(calc(0.018rad * var(--tx))) rotateY(calc(0.065rad * var(--tx)))
+      rotateX(calc(-0.065rad * var(--ty)));
+  }
+}
+.cap:is([aria-pressed="true"], [data-pressed="true"]) .cap-face {
+  --lean: 0.18;
+  translate: 0 var(--stroke);
+  scale: 0.948;
+  transition:
+    translate 125ms cubic-bezier(0.333, 0, 0.667, 1),
+    scale 125ms cubic-bezier(0.333, 0, 0.667, 1),
+    transform 80ms ease-out,
+    box-shadow 125ms ease-in;
+  box-shadow:
+    inset 0 0 0 calc(85 * var(--k)) #0002,
+    inset calc(4 * var(--k)) calc(7 * var(--k)) calc(16 * var(--k)) #000b,
+    inset 0 1px 1px #0009,
+    inset -1px -1px 1px #0006,
+    0 1px 2px #000c;
+}
+.cap i,
+.social i,
+.module-switch i,
+.paper i {
+  display: block;
+  background: center / contain no-repeat;
+}
+.cap i {
+  width: 16.12%;
+  height: 32%;
+}
+.cap-Up i {
+  transform: rotate(-90deg);
+}
+.cap-Left i {
+  transform: rotate(180deg);
+}
+.cap-Down i {
+  transform: rotate(90deg);
+}
+/* Keep the contact shadow and focus ring on the stationary socket.
+   The inner face supplies glass and parallax while WebGL is unavailable. */
+.social {
+  padding: 0;
+  border-radius: 21%;
+  background: #060607;
+  box-shadow:
+    0 1px 2px #ffffff24,
+    0 calc(4 * var(--k)) calc(4 * var(--k)) #000d,
+    0 calc(9 * var(--k)) calc(14 * var(--k)) #000a;
+}
+.social > span {
+  position: absolute;
+  inset: 0 3% 6%;
+  border-radius: 20%;
+  pointer-events: none;
+  display: grid;
+  place-items: center;
+  background:
+    linear-gradient(calc(154deg + var(--touch-x, 0) * 8deg), #ffffff17, transparent 48%, #0002),
+    url(/console/mould-grain.svg) center / 115px,
+    #27282a;
+  background-blend-mode: normal, soft-light, normal;
+  box-shadow:
+    inset 1px 1px 1px #ffffff38,
+    inset -1px -1px 2px #0008,
+    inset 0 0 calc(7 * var(--k)) #0006;
+  transform: perspective(260px) rotateX(calc(-5deg * var(--touch-y, 0)))
+    rotateY(calc(5deg * var(--touch-x, 0)));
+  transition:
+    transform 110ms ease-out,
+    translate 100ms,
+    scale 100ms,
+    background-color 130ms;
+}
+.social i {
+  width: 68%;
+  height: 68%;
+  opacity: 0.88;
+  transition: transform 100ms;
+}
+.social:is(:active, [data-pressed="true"]) > span {
+  translate: 0 4%;
+  scale: 0.97;
+  background-color: #31403c;
+}
+.social:is(:active, [data-pressed="true"]) i {
+  transform: scale(0.985);
+}
+[data-power="off"] :is(.social i, .cap) {
+  opacity: 0.4;
+}
+@media (prefers-reduced-motion: reduce) {
+  .social:is(:active, [data-pressed="true"]) :is(span, i) {
+    transform: none;
+    translate: none;
+    scale: none;
+  }
+}
+.printer-status,
+.power-label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.8em;
+  letter-spacing: 0.12em;
+  color: #d8d6d1;
+  font-size: calc(11 * var(--k));
+}
+.led {
+  width: 0.65em;
+  height: 0.65em;
+  border-radius: 50%;
+  background: #91ffb4;
+  color: #63ff97;
+  box-shadow:
+    0 0 0.55em currentColor,
+    0 0 0.1em 0.3em #101312;
+}
+[data-power="off"] .led {
+  color: transparent;
+  background: #242424;
+}
+[data-printer="printing"] .printer-status .led {
+  background: #ffd86e;
+  color: #ffad2a;
+  animation: cursor-pulse 0.27s infinite;
+}
+.power-label {
+  font-size: calc(15 * var(--u));
+  bottom: 116%;
+  left: 50%;
+  transform: translateX(-50%);
+}
+.power-label .led {
+  width: 0.5em;
+  height: 0.5em;
+}
+.rocker button {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-direction: column;
+  padding: 8% 0;
+  font:
+    bold calc(13 * var(--u)) var(--font-terminal),
+    monospace;
+}
+.rocker .guard {
+  z-index: 1;
+  inset: -4% -15%;
+  transition: transform 0.24s;
+}
+.rocker .guard[aria-expanded="true"] {
+  transform: translateY(-96%) scaleY(0.5);
+}
+[data-mobile="true"] .power-label {
+  font-size: calc(10 * var(--u));
+  bottom: 136%;
+}
+[data-mobile="true"] .rocker button {
+  font-size: calc(8 * var(--u));
+  flex-direction: row;
+  padding: 0 3%;
+}
+[data-mobile="true"] .rocker button span {
+  transform: rotate(-90deg);
+}
+[data-mobile="true"] .rocker .guard {
+  inset: -23% -5%;
+}
+[data-mobile="true"] .rocker .guard[aria-expanded="true"] {
+  transform: translateY(-100%) scaleY(0.65);
+}
+.wheel {
+  display: flex;
+  flex-direction: column-reverse;
+  font-size: max(9px, calc(11 * var(--u)));
+  color: #dedbd3;
+  text-shadow: 0 1px 1px #000e;
+}
+.wheel::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 0 36.59%;
+  border-radius: calc(8 * var(--u)) 0 0 calc(8 * var(--u));
+  background: linear-gradient(#363637, #29292a 8%, #19191a 43%, #1e1e1f 88%, #141414);
+  box-shadow:
+    inset 0 1px 1px #ffffff40,
+    inset calc(-3 * var(--u)) 0 #080809,
+    0 3px 4px #000a;
+}
+.wheel button:not(.dial) {
+  padding-left: calc(12 * var(--u));
+}
+.wheel button {
+  position: relative;
+  flex: 1;
+  border-radius: calc(6 * var(--u));
+  -webkit-tap-highlight-color: transparent;
+}
+.wheel button:disabled {
+  opacity: 0.4;
+}
+.wheel button::after {
+  content: "";
+  position: absolute;
+  inset: -3px 0;
+}
+[data-mobile="true"] .wheel button::after {
+  inset: -6px 0 -9px;
+}
+.wheel .dial {
+  flex: none;
+  cursor: grab;
+  touch-action: none;
+}
+.wheel .dial:focus-visible {
+  outline-offset: -1px;
+}
+.wheel .dial:active {
+  cursor: grabbing;
+}
+.dial-track {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+  pointer-events: none;
+}
+.console-body:has(.scene-ready) .dial-track::after {
+  content: "";
+  position: absolute;
+  inset: 5.32% 26.83% 5.32% 0;
+  border-radius: 14% / 5%;
+  box-shadow:
+    0 2px 3px #0007,
+    0 5px 6px #0004;
+}
+.dial-track svg {
+  width: 100%;
+  height: 100%;
+  color: #d6d3c9bc;
+  position: relative;
+}
+.dial-track::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 0 36.59%;
+  background: linear-gradient(#121213, #373738 15%, #1d1d1e 40%, #090909);
+  border: 1px solid #060607;
+  border-radius: calc(6 * var(--u)) 0 0 calc(6 * var(--u));
+}
+.dial-fallback {
+  position: absolute;
+  inset: 5.32% 26.83% 5.32% 0;
+  border-radius: 14% / 5%;
+  background:
+    linear-gradient(90deg, #aba899, #f8f5e8 8%, transparent 15%, transparent 87%, #aaa798),
+    linear-gradient(#888779, #ffffff29 35%, #0001 64%, #666457),
+    repeating-linear-gradient(#dadace, #fbfbef 1px, #c0beb2 2px, #dadace 3px);
+  box-shadow:
+    0 2px 3px #0007,
+    0 5px 6px #0004;
+}
+.dial-fallback i {
+  position: absolute;
+  top: 47.86%;
+  left: 58%;
+  width: 37%;
+  height: 4.28%;
+  border-radius: 100px;
+  background: radial-gradient(circle at 16% 50%, #ae1822 15%, transparent 17%), #363530;
+  transition: translate 300ms cubic-bezier(0.333, 0, 0.667, 1);
+}
+[data-mobile="true"] .wheel {
+  flex-direction: row;
+  font-size: max(9px, calc(10 * var(--u)));
+}
+[data-mobile="true"] .wheel::before {
+  inset: 36.59% 0 0;
+  border-radius: calc(6 * var(--u)) calc(6 * var(--u)) 0 0;
+  box-shadow:
+    inset 0 1px 1px #ffffff40,
+    inset 0 calc(-2 * var(--u)) #080809;
+}
+[data-mobile="true"] .wheel button:not(.dial) {
+  padding: calc(8 * var(--u)) 0 0;
+}
+[data-mobile="true"] .dial-track {
+  rotate: 90deg;
+}
+.module-switch {
+  display: grid;
+  text-align: right;
+  padding-right: calc(38 * var(--u));
+  align-items: center;
+  font-size: calc(11 * var(--u));
+  letter-spacing: 0.08em;
+}
+.module-switch::before {
+  content: "";
+  position: absolute;
+  inset: 5% 5% 5% 62%;
+  border-radius: 20px;
+  background: linear-gradient(90deg, #181818, #292929);
+  box-shadow:
+    inset 0 4px 5px #000,
+    0 1px 2px #fff8;
+}
+.module-switch i {
+  position: absolute;
+  left: 56%;
+  width: 45%;
+  top: 2%;
+  transition: transform 0.28s cubic-bezier(0.25, 1.45, 0.5, 1);
+}
+.module-switch[aria-checked="true"] i {
+  transform: translateY(60%);
+}
+.module-switch[aria-checked="true"] span:first-child,
+.module-switch[aria-checked="false"] span:nth-child(2) {
+  opacity: 0.6;
+}
+.signal {
+  border-radius: calc(23 * var(--u));
+  padding: calc(8 * var(--u)) calc(10 * var(--u)) calc(15 * var(--u)) calc(7 * var(--u));
+  background: linear-gradient(#484849, #131415 42%, #0b0b0d);
+  box-shadow:
+    0 2px 2px #000d,
+    0 8px 8px #0008,
+    inset 0 1px 1px #fff5;
+}
+.signal > div {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 100%;
+  border-radius: calc(17 * var(--u));
+  overflow: hidden;
+  background: linear-gradient(170deg, #282c2d, #07090a 40%, #060708 65%, #171a1c);
+  box-shadow:
+    inset 1px 3px 8px 2px black,
+    0 2px 1px #ffffff15;
+}
+.signal > div > canvas {
+  width: 71%;
+  height: auto;
+  filter: drop-shadow(0 0 calc(1.6 * var(--u)) #ff0059c9)
+    drop-shadow(0 0 calc(6 * var(--u)) #ff005142);
+}
+.signal .crt-glass[data-renderer="css"]::after {
+  height: 23%;
+  width: 2.6%;
+  right: 8%;
+  top: 7%;
+  filter: blur(2px);
+}
+[data-mobile="true"] .signal {
+  border-radius: calc(15 * var(--u));
+  padding: calc(4 * var(--u)) calc(5 * var(--u)) calc(8 * var(--u));
+}
+[data-mobile="true"] .signal > div {
+  border-radius: calc(10 * var(--u));
+}
+[data-mobile="true"] .signal > div > canvas {
+  width: 57%;
+}
+[data-mobile="true"] .signal .crt-glass[data-renderer="css"]::after {
+  height: 28%;
+  filter: blur(1.4px);
+}
+
+/* Cast shadows, sockets and a full set of surfaces for the WebGL fallback. */
+.well,
+.outlet {
+  border-radius: calc(31 * var(--k));
+  background: linear-gradient(#292929, #202020);
+  box-shadow:
+    inset 0 1px 1px #fff3,
+    inset 0 -3px 4px #0007,
+    0 calc(8 * var(--k)) calc(10 * var(--k)) #000a,
+    0 2px 3px #000b;
+}
+.well::before,
+.outlet::before {
+  position: absolute;
+  content: "";
+  inset: calc(17 * var(--k)) calc(17 * var(--k)) calc(23 * var(--k));
+  background: linear-gradient(#080808, #141414);
+  border-radius: calc(19 * var(--k));
+  box-shadow:
+    inset 0 3px 5px #000c,
+    0 1px 1px #fff1;
+}
+.rocker {
+  border-radius: calc(6 * var(--u));
+  background: linear-gradient(125deg, #393939, #161616 65%);
+  box-shadow:
+    inset 1px 1px 1px #fff3,
+    0 3px 5px #000c;
+}
+.rocker::before {
+  content: "";
+  position: absolute;
+  inset: 22% 20%;
+  border-radius: calc(4 * var(--u));
+  background: linear-gradient(#830000, #fe2324 45%, #ff7165 46%, #f11 62%, #8d0707 63%, #ed100e);
+  box-shadow:
+    0 0 1px 2px #050505,
+    0 3px 4px 2px #0008;
+}
+.rocker:has([aria-pressed="false"])::before {
+  transform: rotate(180deg);
+}
+[data-mobile="true"] .rocker::before {
+  inset: 20% 22%;
+  background: linear-gradient(90deg, #820101, #f33 38%, #ff6152 39%, #d81010 60%, #800 61%, #e11);
+}
+.rocker .guard {
+  box-shadow:
+    inset 1px 1px 2px #fff4,
+    inset -1px -1px 1px #fff2;
+  background: linear-gradient(
+    125deg,
+    #fff1,
+    transparent 30%,
+    transparent 63%,
+    #fff1 64%,
+    transparent 77%
+  );
+  border-radius: 8%;
+  transform-origin: 50% 50%;
+}
+[data-alert="true"] .power-label .led {
+  color: red;
+  background: #ff3939;
+}
+.outlet {
+  border-radius: calc(13 * var(--k));
+  background: #282828;
+  box-shadow:
+    inset 0 2px 2px #ffffff38,
+    0 3px 2px #0009;
+}
+.outlet::before {
+  inset: 13% 5% 42%;
+  border-radius: calc(6 * var(--k));
+  background: linear-gradient(#050505, #202123 28%, #020202 57%, #121212 75%, #060606);
+}
+.paper {
+  position: absolute;
+  top: 42%;
+  left: 7%;
+  width: 86%;
+  height: calc(207 * var(--k));
+  background: center / contain no-repeat;
+  color: #292620;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  padding-bottom: 12%;
+  font-size: calc(10 * var(--k));
+  transform: translateY(-57%);
+  clip-path: inset(57% 0 0);
+}
+.paper strong {
+  display: flex;
+  align-items: center;
+  gap: 0.3em;
+  font-size: 2.8em;
+}
+.paper i {
+  width: 2.86em;
+  height: 0.75em;
+}
+[data-printer="printing"] .paper,
+[data-printer="printed"] .paper {
+  transform: translateY(0);
+  clip-path: inset(0);
+  transition:
+    transform 1.2s steps(30),
+    clip-path 1.2s steps(30);
+}
+[data-printer="dropping"] .paper {
+  animation: paper-release 0.55s ease-in both;
+}
+@keyframes paper-release {
+  from {
+    transform: translateY(0);
+    clip-path: inset(0);
+  }
+  to {
+    transform: translateY(80%) rotate(9deg);
+    clip-path: inset(0);
+    opacity: 0;
+  }
+}
+.hardware-scene {
+  position: absolute;
+  z-index: 2;
+  pointer-events: none;
+}
+.console-body:has(.scene-ready) .guard {
+  background: none;
+  box-shadow: none;
+}
+.console-body:has(.scene-ready) .wheel::before,
+.console-body:has(.scene-ready) .dial-track::before,
+.console-body:has(.scene-ready) :is(.rocker::before, .dial-fallback, .paper) {
+  visibility: hidden;
+}
+.console-body:has(.scene-ready) .rocker {
+  background: none;
+  box-shadow: none;
+}
+[data-mobile="true"] .module {
+  --travel: -15;
+}
+[data-mobile="true"] .printer {
+  --travel: 15;
+}
+[data-mobile="true"] .module > * {
+  animation: engage 0.23s cubic-bezier(0.333, 1, 0.667, 1);
+}
+@keyframes engage {
+  from {
+    transform: translateX(calc(var(--travel) * var(--u)));
+    opacity: 0;
+  }
+  to {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .console-page,
+  .console-page *,
+  .console-page *::before {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* Contact shadows directly beneath the rims, including on the moving cap. */
+.console-body:has(.scene-ready) .well {
+  z-index: 2;
+  background: none;
+  box-shadow:
+    inset 0 1px 1px #fff3,
+    0 calc(10 * var(--k)) calc(12 * var(--k)) #000c,
+    0 4px 3px #000b;
+}
+.console-body:has(.scene-ready) .well::before {
+  background: none;
+  box-shadow:
+    inset 0 3px 4px #000b,
+    0 1px 1px #ffffff0f;
+}
+.console-body:has(.scene-ready) .cap {
+  background: transparent;
+}
+.console-body:has(.scene-ready) .cap-face {
+  background: linear-gradient(155deg, #ebffff0b, transparent 45%, #0002);
+}
+.console-body:has(.scene-ready) .social {
+  background: none;
+}
+.console-body:has(.scene-ready) .social > span {
+  display: none;
+}
+.console-body:has(.scene-ready) .rocker {
+  box-shadow:
+    0 4px 4px #000d,
+    0 2px 2px #000c;
+}
+
+.console-body:has(.scene-ready) .outlet {
+  z-index: 2;
+  background: transparent;
+  box-shadow: inset 0 2px 2px #ffffff38;
+}
+.console-body:has(.scene-ready) .outlet::before {
+  background: linear-gradient(#000 3%, #fff1 28%, #000 48%, #0009 69%, transparent);
+  box-shadow: none;
+}
+[data-mobile="true"][data-printer="dropping"] :is(.module-switch span, .social:last-child i) {
+  animation: under-receipt 0.55s linear;
+}
+@keyframes under-receipt {
+  0%,
+  15%,
+  100% {
+    opacity: 1;
+  }
+  30%,
+  78% {
+    opacity: 0;
+  }
+}
+.console-body:has(.scene-ready) .printer .well {
+  mask-image:
+    linear-gradient(to right, #000 49%, transparent 50% 89%, #000 90%),
+    linear-gradient(#000 75%, transparent 80%);
+}
+[data-power="powering-off"] .console-body {
+  animation: lose-power 0.42s ease-in both;
+}
+@keyframes lose-power {
+  0%,
+  35% {
+    filter: brightness(1);
+  }
+  24%,
+  100% {
+    filter: brightness(0.55);
+  }
+}
+
+/* A short phosphor sweep follows newly executed commands. */
+.history > article {
+  animation: phosphor 0.21s ease-out;
+}
+@keyframes phosphor {
+  from {
+    clip-path: inset(0 0 100% 0);
+    filter: brightness(1.7);
+  }
+  to {
+    clip-path: inset(0);
+    filter: brightness(1);
+  }
+}
+.launch-rocket {
+  width: 4.5em;
+  aspect-ratio: 1;
+  transform: rotate(-12deg);
+}
+.launch-title {
+  font:
+    400 3.75em / 1 var(--font-display),
+    monospace;
+}

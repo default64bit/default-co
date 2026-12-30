@@ -1,41 +1,40 @@
 "use client";
 
+import { Suspense, useState } from "react";
 import { Canvas } from "@react-three/fiber";
-import { useHasWebGL } from "@/lib/webgl";
 import type { ConsoleHardwareState } from "./ConsoleShell";
-import { Console3dScene, ResponsiveOrthoCamera } from "./Console3dScene";
+import { Console3dScene } from "./Console3dScene";
+import { units } from "./hardwareLayout";
 
-/**
- * Thin visual WebGL/R3F adapter at the rendering boundary.
- * Gracefully no-ops in non-WebGL / jsdom environments while leaving all accessible
- * semantic DOM terminal & hardware controls fully interactive.
- */
 export function ConsoleHardwareViewport({ state }: { state: ConsoleHardwareState }) {
-  const hasWebGL = useHasWebGL();
+  const [ready, setReady] = useState(false);
 
-  if (!hasWebGL) {
-    return null;
-  }
-
+  const { width, height } = state.layout;
+  // Leave space outside the case for the hinged guard, dial and falling receipt.
+  const top = 72;
+  const bottom = 245;
   return (
-    <div aria-hidden="true" className="absolute inset-0 z-0 h-full w-full">
+    <div
+      aria-hidden="true"
+      className={`hardware-scene ${ready ? "scene-ready" : ""}`}
+      style={{ top: units(-top), width: "100%", height: units(height + top + bottom) }}
+    >
       <Canvas
         orthographic
-        shadows
+        flat
+        frameloop="demand"
         dpr={[1, 2]}
-        camera={{ position: [0, 0, 10], zoom: 96 }}
+        camera={{ position: [0, 0, 1000], near: 1, far: 2400 }}
         gl={{ antialias: true, alpha: true }}
       >
-        <ResponsiveOrthoCamera isMobileLayout={state.isMobileLayout} />
-        <ambientLight intensity={0.48} />
-        <directionalLight
-          position={[4, 6, 8]}
-          intensity={1.95}
-          color="#f5f8ff"
-          castShadow
-        />
-        <directionalLight position={[-5, -4, 5]} intensity={0.55} color="#93c5fd" />
-        <Console3dScene state={state} />
+        <ambientLight intensity={1.45} />
+        <directionalLight position={[-350, 800, 620]} intensity={2.25} />
+        <directionalLight position={[500, -360, 260]} intensity={0.45} color="#c7d7e8" />
+        <Suspense fallback={null}>
+          <group position={[-width / 2, (height + bottom - top) / 2, 0]}>
+            <Console3dScene state={state} onReady={setReady} />
+          </group>
+        </Suspense>
       </Canvas>
     </div>
   );

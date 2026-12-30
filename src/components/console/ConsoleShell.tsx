@@ -7,26 +7,20 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type CSSProperties,
   type ComponentType,
   type FormEvent,
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
 } from "react";
-import { motion, useMotionValue, useSpring } from "motion/react";
-import { CONTACT, PORTFOLIOS, PROFILE } from "@/content/site";
-import {
-  autocompleteCommand,
-  parseCommand,
-  routeToCommand,
-} from "@/lib/console/commands";
+import { motion, useMotionValue, useSpring, type MotionValue } from "motion/react";
+import { PORTFOLIOS, PROFILE } from "@/content/site";
+import { autocompleteCommand, parseCommand, routeToCommand } from "@/lib/console/commands";
 import {
   INITIAL_RECOIL,
   createEntryForRoute,
   createRecoilImpulse,
   cycleTextSize,
-  getPrinterStatusLabel,
-  getSignalDotClass,
-  getSocialLinkConfig,
   routePathOfEntry,
   stepTextSize,
   submenuForEntryKind,
@@ -40,15 +34,13 @@ import {
   writeStoredTextSize,
 } from "@/lib/console/preferences";
 import {
-  KEYPAD_GLYPH,
-  KEYPAD_IMPULSE,
-  KEYPAD_KEYS,
   MENU_ITEMS,
   type ActiveKeypadMap,
   type ActiveSubmenu,
   type BootPhase,
   type ConsoleAudioHooks,
   type CrtTheme,
+  type Keycap,
   type KeypadKey,
   type PowerState,
   type PrinterState,
@@ -58,27 +50,38 @@ import {
   type TerminalEntry,
   type TextSizeStep,
 } from "@/lib/console/types";
-import { useHasWebGL } from "@/lib/webgl";
+import type { CrtGlassOverlayProps } from "./CrtGlassOverlay";
+import { HardwareControls } from "./HardwareControls";
+import { bounds, hardwareLayout, type Actuator } from "./hardwareLayout";
 import { BootSequenceOverlay } from "./BootSequenceOverlay";
 import { ConsoleContext } from "./ConsoleContext";
 import { CommandPromptLine, TerminalEntryOutput } from "./TerminalViews";
 
+type KeyContact = { key: Keycap | SocialChannel; x: number; y: number; down: boolean };
+
 export interface ConsoleHardwareState {
+  layout: ReturnType<typeof hardwareLayout>;
   power: PowerState;
   bootPhase: BootPhase;
   safetyCoverOpen: boolean;
   alertBeaconActive: boolean;
   signalMode: SignalMode;
+  signalPulse: number;
   printerState: PrinterState;
   textSize: TextSizeStep;
   activeKeys: ActiveKeypadMap;
+  activeSocial: SocialChannel | null;
+  keyContact: MotionValue<KeyContact | null>;
   recoil: RecoilImpulse;
   reducedMotion: boolean;
   isMobileLayout: boolean;
+  showPrinter: boolean;
+  onToggleModule: () => void;
   onToggleSafetyCover: () => void;
   onTogglePowerSwitch: () => void;
-  onPressKeypad: (key: KeypadKey) => void;
-  onTriggerPrinter: () => void;
+  onCapContact: (key: Keycap, down: boolean) => void;
+  onPressKeypad: (key: KeypadKey, fromPointer?: boolean) => void;
+  onTriggerPrinter: (fromPointer?: boolean) => void;
   onStepTextSize: (delta: -1 | 1) => void;
   onCycleTextSize: () => void;
   onSocialAction: (channel: SocialChannel) => void;
@@ -96,19 +99,8 @@ export interface ConsoleShellProps {
   /** Optional procedural 3D hardware canvas component adapter. */
   HardwareViewport?: ComponentType<{ state: ConsoleHardwareState }>;
   /** Optional CRT glass overlay component. */
-  CrtOverlay?: ComponentType<{
-    power: PowerState;
-    alertActive: boolean;
-    theme: CrtTheme;
-    reducedMotion: boolean;
-  }>;
+  CrtOverlay?: ComponentType<CrtGlassOverlayProps>;
 }
-
-const TEXT_SIZE_CLASSES: Record<TextSizeStep, string> = {
-  0: "text-[11px] leading-[1.45]",
-  1: "text-[13px] leading-[1.5]",
-  2: "text-[15.5px] leading-[1.55]",
-};
 
 function defaultDownloadCv(cvPath: string, fileName: string) {
   if (typeof document === "undefined") return;
@@ -130,8 +122,7 @@ export function ConsoleShell({
   CrtOverlay,
 }: ConsoleShellProps) {
   const resolvedInitialRoute =
-    initialRoute ??
-    (typeof window !== "undefined" ? window.location.pathname : "/");
+    initialRoute ?? (typeof window !== "undefined" ? window.location.pathname : "/");
   const initialRouteRef = useRef(resolvedInitialRoute.replace(/\/+$/, "") || "/");
 
   const [power, setPower] = useState<PowerState>("on");
@@ -140,6 +131,11 @@ export function ConsoleShell({
   const [justBootedSeq, setJustBootedSeq] = useState(0);
   const [safetyCoverOpen, setSafetyCoverOpen] = useState(false);
   const [signalMode, setSignalMode] = useState<SignalMode>("idle");
+  const [signalPulse, setSignalPulse] = useState(0);
+  const flashId = useRef(0);
+  const socialRelease = useRef(0);
+  const contacts = useRef(new Map<Keycap, number>());
+  const releases = useRef(new Map<Keycap, number>());
   const [printerState, setPrinterState] = useState<PrinterState>("ready");
 
   const textSize = useSyncExternalStore(
@@ -152,15 +148,14 @@ export function ConsoleShell({
     readStoredCrtTheme,
     () => "default" as CrtTheme,
   );
-  const hasWebGL = useHasWebGL();
+  const [printerSelected, setPrinterSelected] = useState(false);
   const [reducedMotion, setReducedMotion] = useState(false);
+  const [extraWidth, setExtraWidth] = useState(0);
   const [isMobileLayout, setIsMobileLayout] = useState(false);
 
   const [showSsrInitial, setShowSsrInitial] = useState(Boolean(children));
   const [entries, setEntries] = useState<TerminalEntry[]>(() =>
-    children
-      ? []
-      : [createEntryForRoute(resolvedInitialRoute, "entry-initial")],
+    children ? [] : [createEntryForRoute(resolvedInitialRoute, "entry-initial")],
   );
   const [commandHistory, setCommandHistory] = useState<string[]>([]);
   const [historyCursor, setHistoryCursor] = useState<number | null>(null);
@@ -170,6 +165,9 @@ export function ConsoleShell({
   const [activeSubmenu, setActiveSubmenu] = useState<ActiveSubmenu>(() =>
     submenuForRoute(resolvedInitialRoute),
   );
+  const [activeSocial, setActiveSocial] = useState<SocialChannel | null>(null);
+  // Stream pointer motion to the demand-rendered scene without rerendering the terminal.
+  const keyContact = useMotionValue<KeyContact | null>(null);
   const [activeKeys, setActiveKeys] = useState<ActiveKeypadMap>({});
   const [recoil, setRecoil] = useState<RecoilImpulse>(INITIAL_RECOIL);
 
@@ -202,8 +200,8 @@ export function ConsoleShell({
       crtYawRaw.set(0);
       return;
     }
-    crtPitchRaw.set(recoil.pitchDeg * 0.72);
-    crtYawRaw.set(recoil.yawDeg * 0.72);
+    crtPitchRaw.set(recoil.pitchDeg * 0.62);
+    crtYawRaw.set(recoil.yawDeg * 0.62);
     const id = window.setTimeout(() => {
       crtPitchRaw.set(0);
       crtYawRaw.set(0);
@@ -225,6 +223,8 @@ export function ConsoleShell({
   const clearScheduled = useCallback(() => {
     timersRef.current.forEach((id) => window.clearTimeout(id));
     intervalsRef.current.forEach((id) => window.clearInterval(id));
+    contacts.current.clear();
+    releases.current.clear();
     timersRef.current = [];
     intervalsRef.current = [];
   }, []);
@@ -242,24 +242,32 @@ export function ConsoleShell({
     const update = () => {
       setReducedMotion(motionQuery.matches);
       setIsMobileLayout(mobileQuery.matches);
+      // Preserve the original artboard scale for every part except the CRT.
+      const width = document.documentElement.clientWidth || window.innerWidth;
+      const original = Math.min(width * 0.88056, 1268, Math.max(744, window.innerHeight * 1.08));
+      setExtraWidth(mobileQuery.matches ? 0 : (Math.min(width, 1280) / original - 1) * 1268);
     };
     update();
 
+    window.addEventListener("resize", update);
     motionQuery.addEventListener?.("change", update);
     mobileQuery.addEventListener?.("change", update);
     return () => {
+      window.removeEventListener("resize", update);
       motionQuery.removeEventListener?.("change", update);
       mobileQuery.removeEventListener?.("change", update);
     };
   }, []);
 
-  // Auto-scroll CRT Screen when entries append
+  // Long outputs should open at their heading, including on direct links.
   useEffect(() => {
     const el = scrollRef.current;
-    if (el) {
-      el.scrollTop = el.scrollHeight;
-    }
-  }, [entries.length]);
+    const latest = entries.at(-1);
+    if (!el || !latest) return;
+    const entry = entryRefs.current[latest.id];
+    if (!entry) return;
+    el.scrollTop = entry.offsetTop - parseFloat(getComputedStyle(el).paddingTop || "0");
+  }, [entries]);
 
   const scrollCrtByPage = useCallback(
     (direction: -1 | 1) => {
@@ -279,12 +287,19 @@ export function ConsoleShell({
     [reducedMotion],
   );
 
+  const layout = useMemo(
+    () => hardwareLayout(isMobileLayout, extraWidth),
+    [isMobileLayout, extraWidth],
+  );
   const triggerRecoil = useCallback(
-    (xNorm: number, yNorm: number, strength = 1) => {
+    (control: Actuator, strength = 1) => {
       if (reducedMotion) return;
+      const [x, y, w, h] = layout.controls[control];
+      const xNorm = (2 * x + w) / layout.width - 1;
+      const yNorm = (2 * y + h) / layout.height - 1;
       setRecoil((prev) => createRecoilImpulse(prev, xNorm, yNorm, strength));
     },
-    [reducedMotion],
+    [layout, reducedMotion],
   );
 
   const flashSignal = useCallback(
@@ -293,8 +308,11 @@ export function ConsoleShell({
       if (printerStateRef.current === "printing" && mode !== "off" && mode !== "booting") {
         return;
       }
+      const id = ++flashId.current;
       setSignalMode(mode);
+      setSignalPulse(id);
       scheduleTimeout(() => {
+        if (id !== flashId.current) return;
         setSignalMode((current) => {
           if (printerStateRef.current === "printing") return "printing";
           return current === mode ? "idle" : current;
@@ -304,18 +322,46 @@ export function ConsoleShell({
     [scheduleTimeout],
   );
 
-  const pulseKey = useCallback(
-    (key: KeypadKey) => {
-      setActiveKeys((prev) => ({ ...prev, [key]: true }));
-      scheduleTimeout(() => {
-        setActiveKeys((prev) => ({ ...prev, [key]: false }));
-      }, 160);
+  // Let a fast tap finish the downstroke. A held pointer releases on lift,
+  // independent of how long the command (especially printing) takes.
+  const onCapContact = useCallback(
+    (key: Keycap, down: boolean) => {
+      if (down) {
+        if (power !== "on" && power !== "booting") return;
+        contacts.current.set(key, performance.now());
+        releases.current.delete(key);
+        setActiveKeys((prev) => ({ ...prev, [key]: true }));
+        return;
+      }
+      const start = contacts.current.get(key);
+      if (start === undefined) return;
+      contacts.current.delete(key);
+      const id = scheduleTimeout(
+        () => {
+          if (releases.current.get(key) !== id) return;
+          releases.current.delete(key);
+          setActiveKeys((prev) => ({ ...prev, [key]: false }));
+        },
+        Math.max(0, 145 - (performance.now() - start)),
+      );
+      releases.current.set(key, id);
     },
-    [scheduleTimeout],
+    [power, scheduleTimeout],
+  );
+
+  const pulseKey = useCallback(
+    (key: Keycap) => {
+      if (contacts.current.has(key)) return;
+      onCapContact(key, true);
+      onCapContact(key, false);
+    },
+    [onCapContact],
   );
 
   const finishBootImmediately = useCallback(() => {
     clearScheduled();
+    setActiveKeys({});
+    setActiveSocial(null);
     setBootPhase("idle");
     setBootProgress(100);
     setPower("on");
@@ -338,6 +384,10 @@ export function ConsoleShell({
 
   const startBootSequence = useCallback(() => {
     clearScheduled();
+    printerStateRef.current = "ready";
+    setPrinterState("ready");
+    setActiveKeys({});
+    setActiveSocial(null);
     setPower("booting");
     setSignalMode("booting");
     setBootPhase("loading");
@@ -385,38 +435,42 @@ export function ConsoleShell({
     intervalsRef.current.push(intervalId);
   }, [audioHooks, clearScheduled, finishBootImmediately, reducedMotion, scheduleTimeout]);
 
-  const triggerPrinter = useCallback((): boolean => {
-    if (power !== "on") return false;
-    if (printerStateRef.current !== "ready") return false;
+  const triggerPrinter = useCallback(
+    (fromPointer = false): boolean => {
+      if (power !== "on") return false;
+      if (printerStateRef.current !== "ready") return false;
 
-    triggerRecoil(0.76, 0.78, 0.9);
-    audioHooks?.onPrinterFeed?.();
-    onDownloadCv(PROFILE.cvPath, PROFILE.cvFileName);
+      if (!fromPointer) pulseKey("download");
+      triggerRecoil("download", 0.9);
+      audioHooks?.onPrinterFeed?.();
+      onDownloadCv(PROFILE.cvPath, PROFILE.cvFileName);
 
-    printerStateRef.current = "printing";
-    setPrinterState("printing");
-    setSignalMode("printing");
+      printerStateRef.current = "printing";
+      setPrinterState("printing");
+      setSignalMode("printing");
 
-    scheduleTimeout(() => {
-      printerStateRef.current = "printed";
-      setPrinterState("printed");
-      setSignalMode("printed");
-    }, 1200);
+      scheduleTimeout(() => {
+        printerStateRef.current = "printed";
+        setPrinterState("printed");
+        setSignalMode("printed");
+      }, 1200);
 
-    scheduleTimeout(() => {
-      printerStateRef.current = "dropping";
-      setPrinterState("dropping");
-      audioHooks?.onPrinterDrop?.();
-      setSignalMode("idle");
-    }, 2050);
+      scheduleTimeout(() => {
+        printerStateRef.current = "dropping";
+        setPrinterState("dropping");
+        audioHooks?.onPrinterDrop?.();
+        setSignalMode("idle");
+      }, 2050);
 
-    scheduleTimeout(() => {
-      printerStateRef.current = "ready";
-      setPrinterState("ready");
-    }, 2650);
+      scheduleTimeout(() => {
+        printerStateRef.current = "ready";
+        setPrinterState("ready");
+      }, 2650);
 
-    return true;
-  }, [audioHooks, onDownloadCv, power, scheduleTimeout, triggerRecoil]);
+      return true;
+    },
+    [audioHooks, onDownloadCv, power, pulseKey, scheduleTimeout, triggerRecoil],
+  );
 
   const executeCommand = useCallback(
     (rawCommand: string, options?: { syncUrl?: boolean; recordHistory?: boolean }) => {
@@ -437,7 +491,7 @@ export function ConsoleShell({
         setEntries([]);
         setActiveSubmenu(null);
         setSelectedMenuIndex(0);
-        flashSignal("navigating", 420);
+        flashSignal("navigating");
         if (syncUrl && typeof window !== "undefined") {
           window.history.pushState(null, "", "/");
         }
@@ -476,7 +530,7 @@ export function ConsoleShell({
         audioHooks?.onError?.();
         flashSignal("error", 950);
       } else if (parsed.action !== "print-cv") {
-        flashSignal("navigating", 500);
+        flashSignal("navigating");
       }
 
       const nextRoute = routePathOfEntry(newEntry);
@@ -495,9 +549,7 @@ export function ConsoleShell({
       if (power !== "on") return;
       const targetPath = (window.location.pathname || "/").replace(/\/+$/, "") || "/";
 
-      const existing = [...entries]
-        .reverse()
-        .find((item) => routePathOfEntry(item) === targetPath);
+      const existing = [...entries].reverse().find((item) => routePathOfEntry(item) === targetPath);
       if (existing) {
         const node = entryRefs.current[existing.id];
         if (node && typeof node.scrollIntoView === "function") {
@@ -527,34 +579,39 @@ export function ConsoleShell({
   }, [entries, executeCommand, power, reducedMotion, showSsrInitial]);
 
   const handleToggleSafetyCover = useCallback(() => {
-    triggerRecoil(0.84, -0.74, 0.85);
-    setSafetyCoverOpen((prev) => {
-      const next = !prev;
-      audioHooks?.onSafetyCoverToggle?.(next);
-      return next;
-    });
-  }, [audioHooks, triggerRecoil]);
+    triggerRecoil("rocker", 0.85);
+    setSafetyCoverOpen(!safetyCoverOpen);
+    audioHooks?.onSafetyCoverToggle?.(!safetyCoverOpen);
+  }, [audioHooks, safetyCoverOpen, triggerRecoil]);
 
   const handleTogglePowerSwitch = useCallback(() => {
-    triggerRecoil(0.84, -0.62, 1.05);
+    triggerRecoil("rocker", 1.05);
     if (!safetyCoverOpen) {
       return;
     }
 
     if (power === "on") {
       clearScheduled();
+      setActiveKeys({});
+      setActiveSocial(null);
       setPower("powering-off");
       audioHooks?.onSwitchToggle?.("powering-off");
-      scheduleTimeout(() => {
-        setPower("off");
-        setSignalMode("off");
-        printerStateRef.current = "ready";
-        setPrinterState("ready");
-      }, reducedMotion ? 120 : 420);
-      scheduleTimeout(() => {
-        setSafetyCoverOpen(false);
-        audioHooks?.onSafetyCoverToggle?.(false);
-      }, reducedMotion ? 260 : 900);
+      scheduleTimeout(
+        () => {
+          setPower("off");
+          setSignalMode("off");
+          printerStateRef.current = "ready";
+          setPrinterState("ready");
+        },
+        reducedMotion ? 120 : 420,
+      );
+      scheduleTimeout(
+        () => {
+          setSafetyCoverOpen(false);
+          audioHooks?.onSafetyCoverToggle?.(false);
+        },
+        reducedMotion ? 260 : 900,
+      );
       return;
     }
 
@@ -574,7 +631,7 @@ export function ConsoleShell({
 
   const handleStepTextSize = useCallback(
     (delta: -1 | 1) => {
-      triggerRecoil(-0.92, -0.15, 0.72);
+      triggerRecoil("wheel", 0.72);
       const next = stepTextSize(readStoredTextSize(), delta);
       writeStoredTextSize(next);
     },
@@ -582,40 +639,33 @@ export function ConsoleShell({
   );
 
   const handleCycleTextSize = useCallback(() => {
-    triggerRecoil(-0.92, -0.15, 0.72);
+    triggerRecoil("wheel", 0.72);
     const next = cycleTextSize(readStoredTextSize());
     writeStoredTextSize(next);
   }, [triggerRecoil]);
 
   const handleSocialAction = useCallback(
-    (channel: SocialChannel, openFrom3d = false) => {
-      const config = getSocialLinkConfig(channel);
-      triggerRecoil(config.impulseX, 0.54, 0.82);
+    (channel: SocialChannel) => {
+      setActiveSocial(channel);
+      const id = scheduleTimeout(() => {
+        if (socialRelease.current === id) setActiveSocial(null);
+      }, 110);
+      socialRelease.current = id;
+      triggerRecoil(channel, 0.82);
       audioHooks?.onKeypress?.(`social:${channel}`);
       if (power === "on") {
-        flashSignal("navigating", 500);
-      }
-      if (openFrom3d && typeof window !== "undefined") {
-        if (config.external) {
-          window.open(config.href, "_blank", "noopener,noreferrer");
-        } else {
-          window.location.href = config.href;
-        }
+        flashSignal("navigating");
       }
     },
-    [audioHooks, flashSignal, power, triggerRecoil],
+    [audioHooks, flashSignal, power, scheduleTimeout, triggerRecoil],
   );
 
   const handleMoveSelection = useCallback(
     (delta: -1 | 1) => {
       if (activeSubmenu === "portfolios") {
-        setSelectedPortfolioIndex(
-          (prev) => (prev + delta + PORTFOLIOS.length) % PORTFOLIOS.length,
-        );
+        setSelectedPortfolioIndex((prev) => (prev + delta + PORTFOLIOS.length) % PORTFOLIOS.length);
       } else if (activeSubmenu === "menu") {
-        setSelectedMenuIndex(
-          (prev) => (prev + delta + MENU_ITEMS.length) % MENU_ITEMS.length,
-        );
+        setSelectedMenuIndex((prev) => (prev + delta + MENU_ITEMS.length) % MENU_ITEMS.length);
       }
     },
     [activeSubmenu],
@@ -633,10 +683,16 @@ export function ConsoleShell({
     const hasMenuVisible =
       (showSsrInitial && initialRouteRef.current === "/") ||
       entries.some((entry) => entry.kind === "menu");
-    if (!hasMenuVisible) {
+    if (hasMenuVisible) {
+      const menus = scrollRef.current?.querySelectorAll(".landing-menu");
+      menus?.[menus.length - 1]?.scrollIntoView?.({
+        block: "nearest",
+        behavior: reducedMotion ? "auto" : "smooth",
+      });
+    } else {
       executeCommand("menu", { syncUrl: false, recordHistory: false });
     }
-  }, [entries, executeCommand, inputValue, showSsrInitial]);
+  }, [entries, executeCommand, inputValue, reducedMotion, showSsrInitial]);
 
   const handleConfirmCurrent = useCallback(() => {
     if (inputValue.trim().length > 0) {
@@ -659,13 +715,12 @@ export function ConsoleShell({
   }, [activeSubmenu, executeCommand, inputValue, selectedMenuIndex, selectedPortfolioIndex]);
 
   const handlePressKeypad = useCallback(
-    (key: KeypadKey) => {
-      const impulse = KEYPAD_IMPULSE[key];
-      triggerRecoil(impulse.x, impulse.y, 0.9);
+    (key: KeypadKey, fromPointer = false) => {
+      if (!fromPointer) pulseKey(key);
+      triggerRecoil(key, 0.9);
       audioHooks?.onKeypress?.(key);
 
       if (power === "booting") {
-        pulseKey(key);
         if (key === "Esc" || key === "Enter") {
           finishBootImmediately();
         }
@@ -675,17 +730,15 @@ export function ConsoleShell({
       // While powered OFF / powering-off, keep key backlights dim and ignore terminal inputs
       if (power !== "on") return;
 
-      pulseKey(key);
-
       switch (key) {
         case "Up":
         case "Left":
-          flashSignal("typing", 350);
+          flashSignal("typing");
           handleMoveSelection(-1);
           break;
         case "Down":
         case "Right":
-          flashSignal("typing", 350);
+          flashSignal("typing");
           handleMoveSelection(1);
           break;
         case "Enter":
@@ -695,7 +748,7 @@ export function ConsoleShell({
           executeCommand("clear");
           break;
         case "Esc":
-          flashSignal("typing", 300);
+          flashSignal("typing");
           handleCancelOrRefocusMenu();
           break;
       }
@@ -741,11 +794,14 @@ export function ConsoleShell({
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "l") {
         event.preventDefault();
         pulseKey("Clear");
-        triggerRecoil(KEYPAD_IMPULSE.Clear.x, KEYPAD_IMPULSE.Clear.y, 0.8);
+        triggerRecoil("Clear", 0.8);
         audioHooks?.onKeypress?.("Clear");
         executeCommand("clear");
         return;
       }
+
+      // The native click already animates a focused control on Enter.
+      if (event.key === "Enter" && document.activeElement?.matches("button, a")) return;
 
       const keyMap: Record<string, KeypadKey | undefined> = {
         Escape: "Esc",
@@ -758,8 +814,8 @@ export function ConsoleShell({
       const mapped = keyMap[event.key];
       if (mapped) {
         pulseKey(mapped);
-        const impulse = KEYPAD_IMPULSE[mapped];
-        triggerRecoil(impulse.x, impulse.y, 0.55);
+        if (event.key.startsWith("Arrow")) flashSignal("typing");
+        triggerRecoil(mapped, 0.55);
         audioHooks?.onKeypress?.(mapped);
       }
 
@@ -795,6 +851,7 @@ export function ConsoleShell({
     audioHooks,
     executeCommand,
     finishBootImmediately,
+    flashSignal,
     handleCancelOrRefocusMenu,
     handleConfirmCurrent,
     handleMoveSelection,
@@ -810,24 +867,12 @@ export function ConsoleShell({
       return;
     }
 
-    if (event.key === "PageUp") {
-      event.preventDefault();
-      scrollCrtByPage(-1);
-      return;
-    }
-
-    if (event.key === "PageDown") {
-      event.preventDefault();
-      scrollCrtByPage(1);
-      return;
-    }
-
-    if (event.key === "Tab") {
-      event.preventDefault();
+    if (event.key === "Tab" && !event.shiftKey && inputValue) {
       const completed = autocompleteCommand(inputValue);
       if (completed !== inputValue) {
+        event.preventDefault();
         setInputValue(completed);
-        flashSignal("typing", 350);
+        flashSignal("typing");
       }
       return;
     }
@@ -856,9 +901,7 @@ export function ConsoleShell({
 
       if (direction === -1) {
         const nextCursor =
-          historyCursor === null
-            ? commandHistory.length - 1
-            : Math.max(0, historyCursor - 1);
+          historyCursor === null ? commandHistory.length - 1 : Math.max(0, historyCursor - 1);
         setHistoryCursor(nextCursor);
         setInputValue(commandHistory[nextCursor]);
       } else {
@@ -881,6 +924,12 @@ export function ConsoleShell({
     handleConfirmCurrent();
   };
 
+  const toggleModule = useCallback(() => {
+    if (printerState !== "ready") return;
+    setPrinterSelected((value) => !value);
+    triggerRecoil("selector", 0.6);
+  }, [printerState, triggerRecoil]);
+
   const hardwareState: ConsoleHardwareState = useMemo(
     () => ({
       power,
@@ -888,24 +937,31 @@ export function ConsoleShell({
       safetyCoverOpen,
       alertBeaconActive,
       signalMode,
+      signalPulse,
+      layout,
+      onCapContact,
       printerState,
       textSize,
       activeKeys,
+      activeSocial,
+      keyContact,
       recoil,
       reducedMotion,
       isMobileLayout,
+      showPrinter: printerSelected || printerState !== "ready",
+      onToggleModule: toggleModule,
       onToggleSafetyCover: handleToggleSafetyCover,
       onTogglePowerSwitch: handleTogglePowerSwitch,
       onPressKeypad: handlePressKeypad,
-      onTriggerPrinter: () => {
-        triggerPrinter();
-      },
+      onTriggerPrinter: triggerPrinter,
       onStepTextSize: handleStepTextSize,
       onCycleTextSize: handleCycleTextSize,
-      onSocialAction: (channel) => handleSocialAction(channel, true),
+      onSocialAction: handleSocialAction,
     }),
     [
       activeKeys,
+      activeSocial,
+      keyContact,
       alertBeaconActive,
       bootPhase,
       handleCycleTextSize,
@@ -917,16 +973,34 @@ export function ConsoleShell({
       isMobileLayout,
       power,
       printerState,
+      printerSelected,
+      toggleModule,
       recoil,
       reducedMotion,
       safetyCoverOpen,
       signalMode,
+      signalPulse,
+      layout,
+      onCapContact,
       textSize,
       triggerPrinter,
     ],
   );
 
-  const printerLabel = getPrinterStatusLabel(printerState);
+  const glass = (variant: CrtGlassOverlayProps["variant"]) =>
+    CrtOverlay ? (
+      <CrtOverlay
+        variant={variant}
+        power={power}
+        alertActive={alertBeaconActive}
+        theme={crtTheme}
+        reducedMotion={reducedMotion}
+      />
+    ) : null;
+
+  const home = showSsrInitial
+    ? entries.length === 0
+    : entries.length === 1 && entries[0].kind === "menu";
 
   const consoleContextValue = useMemo(
     () => ({
@@ -937,301 +1011,143 @@ export function ConsoleShell({
     [executeCommand, selectedMenuIndex, selectedPortfolioIndex],
   );
 
-  // When 3D WebGL canvas is active, keep the semantic HTML controls visually hidden until keyboard-focused
-  // so there is no permanent duplicate dashboard bar below the 3D Console.
-  const hardwareNavVisibility =
-    HardwareViewport && hasWebGL
-      ? "sr-only focus-within:not-sr-only focus-within:mt-3"
-      : "mt-4";
-
   return (
     <ConsoleContext.Provider value={consoleContextValue}>
       <div
-        className={`console-theme-${crtTheme} relative flex min-h-screen w-full flex-col items-center justify-center bg-[#090a0c] px-3 py-5 text-zinc-100 sm:px-6`}
+        className={`console-page console-theme-${crtTheme}`}
+        data-power={power}
+        data-mobile={isMobileLayout}
+        data-printer={printerState}
+        data-alert={alertBeaconActive}
       >
-        {/* Main Hardware Stage */}
-        <div
-          style={{ perspective: "1400px" }}
-          className={`relative w-full overflow-hidden rounded-[28px] border border-zinc-800/80 bg-[radial-gradient(circle_at_50%_30%,#1a1d22_0%,#0b0c0f_78%)] shadow-[0_32px_90px_rgba(0,0,0,0.75)] ${
-            isMobileLayout ? "max-w-[430px] aspect-[9/16]" : "max-w-[1160px] aspect-[16/10]"
-          }`}
-        >
-          {/* Procedural 3D R3F Hardware Scene Adapter */}
-          {HardwareViewport ? <HardwareViewport state={hardwareState} /> : null}
-
-          {/* Recessed Semantic DOM CRT Screen aligned inside the 3D Console bezel */}
-          <motion.main
-            aria-label="CRT Screen"
-            style={reducedMotion ? undefined : { rotateX: crtRotateX, rotateY: crtRotateY }}
-            className={`crt-screen-frame absolute z-10 flex flex-col overflow-hidden rounded-[14px] border border-zinc-800/90 bg-[var(--crt-bg)] font-mono text-[var(--crt-fg)] shadow-[inset_0_0_28px_rgba(0,0,0,0.9)] ${
-              isMobileLayout
-                ? "left-[9.2%] top-[22.8%] h-[34.4%] w-[81.6%]"
-                : "left-[13.55%] top-[19.44%] h-[61.12%] w-[44.5%]"
-            } ${TEXT_SIZE_CLASSES[textSize]}`}
-            onClick={() => {
-              if (power === "on" && !isMobileLayout) {
-                inputRef.current?.focus();
-              }
-            }}
+        <div className="console-size">
+          <header className="masthead">
+            <div>{PROFILE.brand}</div>
+            <p>
+              {PROFILE.role}
+              <i aria-hidden="true" />
+            </p>
+          </header>
+          <motion.div
+            className="console-body"
+            style={
+              {
+                "--artboard": layout.width,
+                aspectRatio: `${layout.width} / ${layout.height}`,
+                rotateX: reducedMotion ? 0 : crtRotateX,
+                rotateY: reducedMotion ? 0 : crtRotateY,
+              } as CSSProperties
+            }
           >
-            {power === "off" ? (
-              <div
-                role="status"
-                aria-label="Console powered off"
-                className="flex h-full w-full items-center justify-center bg-[#030405] text-xs tracking-widest text-zinc-700"
-              >
-                <span className="sr-only">Console powered off</span>
-              </div>
-            ) : power === "powering-off" ? (
-              <div
-                role="status"
-                aria-label="Console powering off"
-                className="flex h-full w-full items-center justify-center bg-[#030405]"
-              >
-                <div className="crt-collapse-beam h-[2px] w-4/5 bg-emerald-200/90 shadow-[0_0_18px_rgba(167,243,208,0.9)]" />
-              </div>
-            ) : power === "booting" ? (
-              <BootSequenceOverlay
-                bootPhase={bootPhase}
-                bootProgress={bootProgress}
-                reducedMotion={reducedMotion}
-                onSkip={finishBootImmediately}
-              />
-            ) : (
-              <motion.div
-                key={`terminal-session-${justBootedSeq}`}
-                initial={
-                  justBootedSeq > 0 ? { opacity: 0 } : false
+            <div className="chassis" />
+            {HardwareViewport ? <HardwareViewport state={hardwareState} /> : null}
+            <HardwareControls state={hardwareState} signalGlass={glass("signal")} />
+            <main
+              aria-label="CRT Screen"
+              style={bounds(layout.screen)}
+              data-home={home}
+              data-size={textSize}
+              className="crt-screen-frame absolute z-10 flex flex-col overflow-hidden bg-[var(--crt-bg)] font-mono text-[var(--crt-fg)]"
+              onClick={() => {
+                if (power === "on" && !isMobileLayout && !window.getSelection()?.toString()) {
+                  inputRef.current?.focus();
                 }
-                animate={{ opacity: 1 }}
-                transition={{ duration: reducedMotion ? 0.08 : 0.35 }}
-                className="flex h-full flex-col"
-              >
-                {/* Scrollable Append-Only Terminal History */}
+              }}
+            >
+              {power === "off" ? (
                 <div
-                  ref={scrollRef}
-                  tabIndex={0}
-                  role="log"
-                  aria-label="Terminal History"
-                  aria-live="polite"
-                  aria-relevant="additions"
-                  className={`flex-1 space-y-4 overflow-y-auto p-3.5 focus:outline-none sm:p-4 ${
-                    reducedMotion ? "" : "scroll-smooth"
-                  }`}
+                  role="status"
+                  aria-label="Console powered off"
+                  className="flex h-full w-full items-center justify-center bg-[#030405] text-xs tracking-widest text-zinc-700"
                 >
-                  {showSsrInitial && children ? (
-                    <div ref={ssrEntryRef}>{children}</div>
-                  ) : null}
-
-                  {entries.map((entry) => (
-                    <article
-                      key={entry.id}
-                      ref={(node) => {
-                        entryRefs.current[entry.id] = node;
-                      }}
-                    >
-                      <CommandPromptLine command={entry.command} />
-                      <TerminalEntryOutput entry={entry} />
-                    </article>
-                  ))}
+                  <span className="sr-only">Console powered off</span>
                 </div>
-
-                {/* Bash Command Prompt */}
-                <form
-                  onSubmit={handleFormSubmit}
-                  className="flex items-center gap-1.5 border-t border-[var(--crt-border)] bg-black/45 px-3.5 py-2"
+              ) : power === "powering-off" ? (
+                <div
+                  role="status"
+                  aria-label="Console powering off"
+                  className="flex h-full w-full items-center justify-center bg-[#030405]"
                 >
-                  <label
-                    htmlFor="console-command-input"
-                    className="shrink-0 text-[0.85em] font-semibold text-[var(--crt-accent)]"
+                  <div className="crt-collapse-beam h-[2px] w-4/5 bg-emerald-200/90 shadow-[0_0_18px_rgba(167,243,208,0.9)]" />
+                </div>
+              ) : power === "booting" ? (
+                <BootSequenceOverlay
+                  bootPhase={bootPhase}
+                  bootProgress={bootProgress}
+                  reducedMotion={reducedMotion}
+                  onSkip={finishBootImmediately}
+                />
+              ) : (
+                <motion.div
+                  key={`terminal-session-${justBootedSeq}`}
+                  initial={justBootedSeq > 0 ? { opacity: 0 } : false}
+                  animate={{ opacity: 1 }}
+                  transition={{ duration: reducedMotion ? 0.08 : 0.35 }}
+                  className="terminal-session flex h-full flex-col"
+                >
+                  {/* Scrollable Append-Only Terminal History */}
+                  <div
+                    ref={scrollRef}
+                    tabIndex={0}
+                    role="log"
+                    aria-label="Terminal History"
+                    aria-live="polite"
+                    aria-relevant="additions"
+                    className={`history flex-1 space-y-4 overflow-y-auto focus:outline-none ${
+                      reducedMotion ? "" : "scroll-smooth"
+                    }`}
                   >
-                    root@default.co:~$
-                  </label>
-                  <input
-                    id="console-command-input"
-                    ref={inputRef}
-                    type="text"
-                    value={inputValue}
-                    disabled={power !== "on"}
-                    autoComplete="off"
-                    autoCorrect="off"
-                    autoCapitalize="none"
-                    spellCheck={false}
-                    aria-label="Command prompt"
-                    placeholder="type a command or press Tab..."
-                    onChange={(e) => {
-                      setInputValue(e.target.value);
-                      setHistoryCursor(null);
-                      flashSignal("typing", 350);
-                    }}
-                    onKeyDown={handlePromptKeyDown}
-                    className="w-full bg-transparent text-[var(--crt-heading)] placeholder:text-zinc-500 focus:outline-none"
-                  />
-                </form>
-              </motion.div>
-            )}
+                    {showSsrInitial && children ? <div ref={ssrEntryRef}>{children}</div> : null}
 
-            {/* WebGL2 / CSS CRT Glass Shader Overlay */}
-            {CrtOverlay ? (
-              <CrtOverlay
-                power={power}
-                alertActive={alertBeaconActive}
-                theme={crtTheme}
-                reducedMotion={reducedMotion}
-              />
-            ) : null}
-          </motion.main>
+                    {entries.map((entry) => (
+                      <article
+                        key={entry.id}
+                        ref={(node) => {
+                          entryRefs.current[entry.id] = node;
+                        }}
+                      >
+                        {!home && <CommandPromptLine command={entry.command} />}
+                        <TerminalEntryOutput entry={entry} />
+                      </article>
+                    ))}
+                  </div>
+
+                  {/* Bash Command Prompt */}
+                  <form onSubmit={handleFormSubmit} className="prompt flex items-center">
+                    <label htmlFor="console-command-input" className="shrink-0">
+                      root@default.co<span>:~$</span>
+                    </label>
+                    <div className="input-slot">
+                      <input
+                        id="console-command-input"
+                        ref={inputRef}
+                        type="text"
+                        value={inputValue}
+                        disabled={power !== "on"}
+                        autoComplete="off"
+                        autoCorrect="off"
+                        autoCapitalize="none"
+                        spellCheck={false}
+                        aria-label="Command prompt"
+                        onChange={(e) => {
+                          setInputValue(e.target.value);
+                          setHistoryCursor(null);
+                          flashSignal("typing");
+                        }}
+                        onKeyDown={handlePromptKeyDown}
+                        className="w-full bg-transparent text-[var(--crt-heading)] placeholder:text-zinc-500 focus:outline-none"
+                      />
+                      {!inputValue && <i aria-hidden="true" />}
+                    </div>
+                  </form>
+                </motion.div>
+              )}
+
+              {/* WebGL2 / CSS CRT Glass Shader Overlay */}
+              {glass("terminal")}
+            </main>
+          </motion.div>
         </div>
-
-        {/* Accessible Hardware Controls (keyboard/screen-reader & non-WebGL fallback) */}
-        <nav
-          aria-label="Console Hardware Controls"
-          className={`${hardwareNavVisibility} flex w-full ${
-            isMobileLayout ? "max-w-[430px]" : "max-w-[1160px]"
-          } flex-wrap items-center justify-between gap-2 rounded-2xl border border-zinc-800/80 bg-zinc-950/90 px-3.5 py-2.5 text-xs text-zinc-300`}
-        >
-          {/* Signal Monitor live status */}
-          <div
-            aria-label={`Signal Monitor (${signalMode})`}
-            className="flex items-center gap-2 rounded-lg border border-zinc-800 bg-black/60 px-2.5 py-1.5 font-mono text-[11px]"
-          >
-            <span className={`h-2 w-2 rounded-full ${getSignalDotClass(signalMode)}`} />
-            <span className="uppercase tracking-wider text-zinc-400">
-              SIGNAL: <strong className="text-zinc-100">{signalMode}</strong>
-            </span>
-          </div>
-
-          {/* Text-Size Wheel */}
-          <div className="flex items-center gap-1" role="group" aria-label="Text-Size Wheel">
-            <button
-              type="button"
-              aria-label="Decrease text size (A-)"
-              disabled={textSize === 0}
-              onClick={() => handleStepTextSize(-1)}
-              className="rounded border border-zinc-700 bg-zinc-900 px-2 py-1 font-mono hover:border-zinc-500 disabled:opacity-40"
-            >
-              A-
-            </button>
-            <span className="px-1 font-mono text-[11px] text-zinc-400">
-              {textSize === 0 ? "SM" : textSize === 1 ? "MD" : "LG"}
-            </span>
-            <button
-              type="button"
-              aria-label="Increase text size (A+)"
-              disabled={textSize === 2}
-              onClick={() => handleStepTextSize(1)}
-              className="rounded border border-zinc-700 bg-zinc-900 px-2 py-1 font-mono hover:border-zinc-500 disabled:opacity-40"
-            >
-              A+
-            </button>
-          </div>
-
-          {/* Navigation Keypad */}
-          <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Navigation Keypad">
-            {KEYPAD_KEYS.map((key) => {
-              const pressed = Boolean(activeKeys[key]);
-              return (
-                <button
-                  key={key}
-                  type="button"
-                  aria-label={`Navigation Keypad ${key}`}
-                  aria-pressed={pressed}
-                  onClick={() => handlePressKeypad(key)}
-                  className={`rounded border px-2 py-1 font-mono text-[11px] transition-colors ${
-                    pressed
-                      ? "border-emerald-400 bg-emerald-500/25 text-emerald-200"
-                      : "border-zinc-700 bg-zinc-900 text-zinc-200 hover:border-zinc-500"
-                  }`}
-                >
-                  {KEYPAD_GLYPH[key]}
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Social Deck */}
-          <div className="flex items-center gap-1.5" role="group" aria-label="Social Deck">
-            <a
-              href={CONTACT.githubUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label="Social Deck GitHub"
-              onClick={() => handleSocialAction("github", false)}
-              className="rounded border border-zinc-700 bg-zinc-900 px-2 py-1 hover:border-zinc-500"
-            >
-              GitHub
-            </a>
-            <a
-              href={CONTACT.linkedinUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label="Social Deck LinkedIn"
-              onClick={() => handleSocialAction("linkedin", false)}
-              className="rounded border border-zinc-700 bg-zinc-900 px-2 py-1 hover:border-zinc-500"
-            >
-              LinkedIn
-            </a>
-            <a
-              href={`mailto:${CONTACT.email}`}
-              aria-label="Social Deck Email"
-              onClick={() => handleSocialAction("email", false)}
-              className="rounded border border-zinc-700 bg-zinc-900 px-2 py-1 hover:border-zinc-500"
-            >
-              Email
-            </a>
-          </div>
-
-          {/* Thermal Printer */}
-          <div className="flex items-center gap-2" role="group" aria-label="Thermal Printer">
-            <span
-              aria-label={`Thermal Printer status ${printerLabel}`}
-              className={`font-mono text-[10px] font-semibold ${
-                printerState === "printing"
-                  ? "text-amber-400"
-                  : printerState === "printed"
-                    ? "text-emerald-400"
-                    : "text-emerald-300/80"
-              }`}
-            >
-              ● {printerLabel}
-            </span>
-            <button
-              type="button"
-              aria-label="Download PDF CV"
-              disabled={power !== "on" || printerState !== "ready"}
-              onClick={() => triggerPrinter()}
-              className="rounded border border-emerald-700/80 bg-emerald-950/70 px-2.5 py-1 font-mono text-[11px] text-emerald-200 hover:bg-emerald-900/70 disabled:opacity-50"
-            >
-              Download PDF
-            </button>
-          </div>
-
-          {/* Safety Cover + Power Switch + Alert Beacon */}
-          <div className="flex items-center gap-1.5" role="group" aria-label="Power Controls">
-            <button
-              type="button"
-              aria-label="Toggle Safety Cover"
-              aria-expanded={safetyCoverOpen}
-              onClick={handleToggleSafetyCover}
-              className={`rounded border px-2 py-1 font-mono text-[11px] ${
-                safetyCoverOpen
-                  ? "border-red-500 bg-red-950/70 text-red-200"
-                  : "border-zinc-700 bg-zinc-900 text-zinc-300 hover:border-zinc-500"
-              }`}
-            >
-              {safetyCoverOpen ? "Cover OPEN · ALERT" : "Safety Cover"}
-            </button>
-            <button
-              type="button"
-              aria-label="Toggle Power Switch"
-              aria-pressed={power === "on"}
-              onClick={handleTogglePowerSwitch}
-              className="rounded border border-red-800/80 bg-red-950/60 px-2.5 py-1 font-mono text-[11px] text-red-200 hover:bg-red-900/60"
-            >
-              Power {power === "off" ? "OFF" : "ON"}
-            </button>
-          </div>
-        </nav>
       </div>
     </ConsoleContext.Provider>
   );

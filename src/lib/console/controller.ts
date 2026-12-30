@@ -4,7 +4,6 @@ import type {
   ActiveSubmenu,
   PrinterState,
   RecoilImpulse,
-  SignalMode,
   SocialChannel,
   TerminalEntry,
   TerminalEntryPayload,
@@ -38,25 +37,6 @@ export function getPrinterStatusLabel(
   if (printerState === "printing") return "PRINTING";
   if (printerState === "printed") return "PRINTED";
   return "READY";
-}
-
-export function getSignalDotClass(mode: SignalMode): string {
-  switch (mode) {
-    case "off":
-      return "bg-zinc-700";
-    case "error":
-      return "bg-red-500";
-    case "printing":
-      return "bg-amber-400";
-    case "printed":
-      return "bg-emerald-400";
-    case "navigating":
-      return "bg-sky-400";
-    case "booting":
-      return "bg-zinc-100";
-    default:
-      return "bg-rose-500";
-  }
 }
 
 export function stepTextSize(current: TextSizeStep, delta: -1 | 1): TextSizeStep {
@@ -96,14 +76,13 @@ export function createEntryForRoute(pathname: string, id: string): TerminalEntry
 export function getSocialLinkConfig(channel: SocialChannel): {
   href: string;
   external: boolean;
-  impulseX: number;
 } {
   switch (channel) {
     case "github":
-      return { href: CONTACT.githubUrl, external: true, impulseX: 0.42 };
+      return { href: CONTACT.githubUrl, external: true };
     case "linkedin":
-      return { href: CONTACT.linkedinUrl, external: true, impulseX: 0.64 };
+      return { href: CONTACT.linkedinUrl, external: true };
     case "email":
-      return { href: `mailto:${CONTACT.email}`, external: false, impulseX: 0.85 };
+      return { href: `mailto:${CONTACT.email}`, external: false };
   }
 }
