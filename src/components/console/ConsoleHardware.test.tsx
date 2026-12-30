@@ -6,7 +6,7 @@ import {
   type ConsoleHardwareState,
 } from "@/components/console/ConsoleShell";
 
-function mockMatchMedia(reducedMotion: boolean, isMobile = false) {
+function mockMatchMedia(reducedMotion: boolean, isMobile = false, coarse = false) {
   Object.defineProperty(window, "matchMedia", {
     writable: true,
     configurable: true,
@@ -14,7 +14,7 @@ function mockMatchMedia(reducedMotion: boolean, isMobile = false) {
       matches: query.includes("prefers-reduced-motion")
         ? reducedMotion
         : query.includes("max-width")
-          ? isMobile
+          ? isMobile || (coarse && query.includes("pointer: coarse"))
           : false,
       media: query,
       onchange: null,
@@ -456,6 +456,63 @@ describe("ConsoleShell — Hardware Modules, Power, Printer, Recoil & Persistenc
     expect(latestState!.recoil.sequence).toBe(0);
   });
 
+  it("keeps both mobile faces mounted but only the selected controls interactive", () => {
+    mockMatchMedia(false, true);
+    render(<ConsoleShell initialRoute="/" />);
+    const toggle = screen.getByRole("switch", { name: "Keyboard / CV" });
+    const keys = screen.getByLabelText("Navigation Keypad");
+    const cv = screen.getByLabelText("Thermal Printer");
+    expect(cv).toHaveAttribute("inert");
+    expect(keys).not.toHaveAttribute("inert");
+    fireEvent.click(toggle);
+    expect(keys).toHaveAttribute("inert");
+    expect(cv).not.toHaveAttribute("inert");
+    fireEvent.click(toggle);
+    expect(screen.getByRole("group", { name: "Navigation Keypad" })).toBe(keys);
+    expect(cv).toHaveAttribute("inert");
+  });
+
+  it("keeps the legends on the last rendered frame until WebGL releases the module", () => {
+    mockMatchMedia(false, true);
+    let hardware!: ConsoleHardwareState;
+    function Viewport({ state }: { state: ConsoleHardwareState }) {
+      hardware = state;
+      return null;
+    }
+    const { container } = render(<ConsoleShell initialRoute="/" HardwareViewport={Viewport} />);
+    const rotor = container.querySelector<HTMLElement>(".module-rotor")!;
+    const seated = rotor.style.transform;
+    expect(rotor.dataset.face).toBe("keys");
+    hardware.moduleFrame.set(0.5);
+    const edge = rotor.style.transform;
+    expect(edge).not.toBe(seated);
+    hardware.moduleTurn.set(1);
+    expect(rotor.style.transform).toBe(edge);
+    hardware.moduleFrame.set(null);
+    expect(rotor.style.transform).not.toBe(edge);
+    expect(rotor.dataset.face).toBe("printer");
+    expect(rotor.style.transform).not.toBe(seated);
+    hardware.moduleTurn.set(0);
+    expect(rotor.style.transform).toBe(seated);
+    expect(rotor.dataset.face).toBe("keys");
+  });
+
+  it("seats the chosen face immediately with reduced motion", () => {
+    mockMatchMedia(true, true);
+    let hardware!: ConsoleHardwareState;
+    function Viewport({ state }: { state: ConsoleHardwareState }) {
+      hardware = state;
+      return null;
+    }
+    render(<ConsoleShell initialRoute="/" HardwareViewport={Viewport} />);
+    const toggle = screen.getByRole("switch", { name: "Keyboard / CV" });
+    expect(hardware.moduleTurn.get()).toBe(0);
+    fireEvent.click(toggle);
+    expect(hardware.moduleTurn.get()).toBe(1);
+    fireEvent.click(toggle);
+    expect(hardware.moduleTurn.get()).toBe(0);
+  });
+
   it("swaps the mobile keypad for the CV printer and keeps it visible during printing", () => {
     mockMatchMedia(false, true);
     vi.useFakeTimers();
@@ -512,6 +569,37 @@ describe("ConsoleShell — Hardware Modules, Power, Printer, Recoil & Persistenc
     fireEvent.keyDown(window, {key:"Escape"});
     expect(screen.getByRole("button", {name: "Download PDF CV"})).toBeEnabled();
     expect(screen.getByLabelText("Thermal Printer status READY")).toBeVisible();
+  });
+
+  it("keeps the module switch available when a phone rotates past the desktop breakpoint", () => {
+    mockMatchMedia(false, false, true);
+    render(<ConsoleShell initialRoute="/" />);
+    const toggle = screen.getByRole("switch", { name: "Keyboard / CV" });
+    fireEvent.click(toggle);
+    expect(screen.getByRole("button", { name: "Download PDF CV" })).toBeEnabled();
+  });
+
+  it("scrolls the terminal to the keypad selection before Enter, then scrolls long output", () => {
+    mockMatchMedia(true, true);
+    render(<ConsoleShell initialRoute="/" />);
+    const log = screen.getByRole("log");
+    const down = screen.getByRole("button", { name: "Navigation Keypad Down" });
+    const contact = screen.getByRole("button", { name: "Contact" }).closest("li")!;
+    log.scrollTo = vi.fn();
+    vi.spyOn(log, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 100, 240, 150));
+    vi.spyOn(contact, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 320, 240, 44));
+    fireEvent.click(down);
+    expect(log.scrollTo).toHaveBeenCalledWith(expect.objectContaining({ top: 167 }));
+    fireEvent.click(screen.getByRole("button", { name: "Navigation Keypad Enter" }));
+    expect(window.location.pathname).toBe("/contact");
+    vi.mocked(log.scrollTo).mockClear();
+    fireEvent.click(down);
+    expect(log.scrollTo).toHaveBeenCalledWith(expect.objectContaining({ top: 120 }));
+    const first = screen.getByRole("button", { name: "Portfolios" }).closest("li")!;
+    vi.spyOn(first, "getBoundingClientRect").mockReturnValue(new DOMRect(0, -180, 240, 44));
+    log.scrollTop = 500;
+    fireEvent.click(screen.getByRole("button", { name: "Navigation Keypad Esc" }));
+    expect(log.scrollTo).toHaveBeenLastCalledWith(expect.objectContaining({ top: 167 }));
   });
 
   it("uses portrait layout on mobile viewports without auto-focusing the prompt input", () => {

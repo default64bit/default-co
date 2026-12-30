@@ -3,17 +3,23 @@
 
 :root,
 .console-theme-default {
+  --font-consolas: Consolas, "Cascadia Mono", "SFMono-Regular", Menlo, "Liberation Mono", ui-monospace, monospace;
   --background: #181818;
   --foreground: #e6ecea;
-  --crt-bg: #111;
-  --crt-surface: rgba(15, 24, 22, 0.55);
-  --crt-fg: #e8e8e8;
-  --crt-heading: #f4faf8;
-  --crt-accent: #78ba94;
-  --crt-accent-soft: rgba(110, 231, 183, 0.14);
+  --crt-bg: #0b0b0d;
+  --crt-surface: rgba(255, 255, 255, 0.024);
+  --crt-surface-elevated: rgba(255, 255, 255, 0.042);
+  --crt-fg: #ccced8;
+  --crt-muted: #828594;
+  --crt-heading: #f5f6fa;
+  --crt-accent: #2ee58d;
+  --crt-accent-soft: rgba(46, 229, 141, 0.1);
+  --crt-accent-border: rgba(46, 229, 141, 0.32);
+  --crt-accent-glow: rgba(46, 229, 141, 0.26);
   --crt-amber: #fbbf24;
   --crt-error: #fb7185;
-  --crt-border: rgba(110, 231, 183, 0.24);
+  --crt-border: rgba(255, 255, 255, 0.075);
+  --crt-border-strong: rgba(255, 255, 255, 0.14);
 }
 
 @theme inline {
@@ -24,33 +30,43 @@
 }
 
 .console-theme-green {
-  --crt-bg: #040d06;
-  --crt-surface: rgba(9, 32, 14, 0.6);
-  --crt-fg: #86efac;
-  --crt-heading: #dcfce7;
+  --crt-bg: #050d07;
+  --crt-surface: #0a170e;
+  --crt-surface-elevated: #0f2114;
+  --crt-fg: #a7f3c0;
+  --crt-muted: #52996a;
+  --crt-heading: #e4fce9;
   --crt-accent: #4ade80;
-  --crt-accent-soft: rgba(74, 222, 128, 0.18);
+  --crt-accent-soft: rgba(74, 222, 128, 0.14);
+  --crt-accent-border: rgba(74, 222, 128, 0.38);
+  --crt-accent-glow: rgba(74, 222, 128, 0.32);
   --crt-amber: #bef264;
   --crt-error: #f87171;
-  --crt-border: rgba(74, 222, 128, 0.3);
+  --crt-border: rgba(74, 222, 128, 0.16);
+  --crt-border-strong: rgba(74, 222, 128, 0.28);
 }
 
 .console-theme-amber {
-  --crt-bg: #100a03;
-  --crt-surface: rgba(34, 20, 6, 0.62);
-  --crt-fg: #fcd34d;
-  --crt-heading: #fef3c7;
+  --crt-bg: #0f0a04;
+  --crt-surface: #181007;
+  --crt-surface-elevated: #22170a;
+  --crt-fg: #fde08d;
+  --crt-muted: #a67c3b;
+  --crt-heading: #fef6d8;
   --crt-accent: #f59e0b;
-  --crt-accent-soft: rgba(245, 158, 11, 0.18);
+  --crt-accent-soft: rgba(245, 158, 11, 0.14);
+  --crt-accent-border: rgba(245, 158, 11, 0.4);
+  --crt-accent-glow: rgba(245, 158, 11, 0.3);
   --crt-amber: #fde68a;
   --crt-error: #fb7185;
-  --crt-border: rgba(245, 158, 11, 0.32);
+  --crt-border: rgba(245, 158, 11, 0.18);
+  --crt-border-strong: rgba(245, 158, 11, 0.32);
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: var(--font-geist-sans), system-ui, sans-serif;
+  font-family: var(--font-consolas);
 }
 
 .crt-screen-frame ::-webkit-scrollbar {

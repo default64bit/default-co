@@ -4,6 +4,7 @@ import { useTexture } from "@react-three/drei";
 import * as THREE from "three";
 import type { SocialChannel } from "@/lib/console/types";
 import type { ConsoleHardwareState } from "./ConsoleShell";
+import { alertBeaconPhase, alertBulbAnchor } from "./alertBeacon";
 
 // The console uses an orthographic camera. Project the small change in depth
 // locally so the pressed edge recedes while the surrounding socket stays put.
@@ -25,8 +26,8 @@ const vertexShader = /* glsl */ `
 
 const fragmentShader = /* glsl */ `
   uniform sampler2D icon, grain;
-  uniform vec2 tilt;
-  uniform float travel, light, power, contact;
+  uniform vec2 tilt, bulbDir;
+  uniform float travel, light, power, contact, alert, bulbPhase, bulbAtten;
   varying vec2 p;
 
   float band(float x, float width) {
@@ -71,6 +72,17 @@ const fragmentShader = /* glsl */ `
     float edge = max(0.0, dot(outward, vec2(-0.46, 0.89)));
     float rim = band(d - 0.032, max(aa * 0.7, 0.023));
     col += sheen + rim * (0.036 + 0.23 * edge);
+
+    // Sweeping crimson catchlight from the single pop-up alert bulb.
+    if (alert > 0.001) {
+      vec3 beam = normalize(vec3(sin(bulbPhase), -0.25, cos(bulbPhase)));
+      float frontFlash = 0.5 + 0.5 * cos(bulbPhase);
+      float sweep = 0.25 + 0.75 * pow(max(0.0, dot(vec3(-bulbDir, 0.5), beam)) * 0.55 + frontFlash * 0.45, 1.8);
+      float bulbEdge = max(0.0, dot(outward, bulbDir));
+      float domeCatch = max(0.0, dot(normal, normalize(vec3(bulbDir, 0.65))));
+      vec3 redWash = vec3(1.0, 0.11, 0.14) * alert * sweep * bulbAtten;
+      col += redWash * (0.14 * domeCatch + rim * (0.16 + 0.52 * bulbEdge));
+    }
     gl_FragColor = vec4(col, smoothstep(-aa * 0.5, aa * 0.5, d));
   }
 `;
@@ -85,6 +97,12 @@ export function SocialLens({
   grain: THREE.Texture;
 }) {
   const [x, y, size] = state.layout.controls[channel];
+  const [bulbX, bulbY] = alertBulbAnchor(state.layout.controls.rocker, state.isMobileLayout);
+  const dxBulb = bulbX - (x + size / 2);
+  const dyBulb = -(bulbY - (y + size * 0.47));
+  const distBulb = Math.hypot(dxBulb, dyBulb) || 1;
+  const bulbAtten = 1 / (1 + distBulb * (state.isMobileLayout ? 0.0014 : 0.0009));
+
   const svg = useTexture(`/console/${channel}.svg`);
   // Rasterize the vector at 4x so refraction still samples a crisp edge at DPR 2.
   const icon = useMemo(() => {
@@ -100,11 +118,16 @@ export function SocialLens({
       icon: { value: icon },
       grain: { value: grain },
       tilt: { value: new THREE.Vector2() },
+      bulbDir: { value: new THREE.Vector2(dxBulb / distBulb, dyBulb / distBulb) },
       travel: { value: 0 },
       contact: { value: 0 },
       light: { value: 0 },
       power: { value: 1 },
+      alert: { value: 0 },
+      bulbPhase: { value: 0 },
+      bulbAtten: { value: bulbAtten },
     }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [icon, grain],
   );
 
@@ -128,7 +151,11 @@ export function SocialLens({
     u.travel.value = follow(u.travel.value, down && !reduced ? 1 : 0, down ? 42 : 22);
     u.light.value = follow(u.light.value, down ? 1 : 0, down ? 42 : 16);
     u.power.value = state.power === "off" ? 0.32 : 1;
-    if (moving) invalidate();
+    u.alert.value = follow(u.alert.value, state.alertBeaconActive ? 1 : 0, state.alertBeaconActive ? 10.5 : 14);
+    u.bulbDir.value.set(dxBulb / distBulb, dyBulb / distBulb);
+    u.bulbAtten.value = bulbAtten;
+    u.bulbPhase.value = reduced ? 0.35 : alertBeaconPhase(performance.now());
+    if (moving || (state.alertBeaconActive && !reduced)) invalidate();
   });
 
   return (

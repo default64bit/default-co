@@ -14,10 +14,37 @@ precision highp float;
 in vec2 uv;
 out vec4 fragColor;
 uniform vec2 size;
-uniform float radius, depth, time, power, alert;
+uniform float radius, depth, time, power, alert, alertPhase;
+uniform float vhsIntensity, vhsTime, vhsCreaseNoise;
 uniform vec3 tint;
 uniform bool lensMap, signalGlass;
-uniform vec2 parallax;
+uniform vec2 bulbOrigin;
+
+const float PI = 3.14159265;
+
+float vhsHash(vec2 v) {
+  return fract(sin(dot(v, vec2(89.44, 19.36))) * 22189.22);
+}
+
+float vhsIHash(vec2 v, vec2 r) {
+  float h00 = vhsHash(floor(v * r + vec2(0.0, 0.0)) / r);
+  float h10 = vhsHash(floor(v * r + vec2(1.0, 0.0)) / r);
+  float h01 = vhsHash(floor(v * r + vec2(0.0, 1.0)) / r);
+  float h11 = vhsHash(floor(v * r + vec2(1.0, 1.0)) / r);
+  vec2 ip = smoothstep(vec2(0.0), vec2(1.0), mod(v * r, 1.0));
+  return (h00 * (1.0 - ip.x) + h10 * ip.x) * (1.0 - ip.y)
+    + (h01 * (1.0 - ip.x) + h11 * ip.x) * ip.y;
+}
+
+float vhsNoise(vec2 v) {
+  float sum = 0.0;
+  float s = 2.0;
+  for (int i = 1; i < 6; i++) {
+    sum += vhsIHash(v + vec2(float(i)), vec2(2.0 * s)) / s;
+    s *= 2.0;
+  }
+  return sum;
+}
 
 float edgeDistance(vec2 p) {
   vec2 q = abs(p) - max(size * 0.5 - radius, 0.0);
@@ -51,16 +78,17 @@ float grain(vec2 p) {
 float reflection(vec2 point) {
   vec2 q = point / size - vec2(.9, .08);
   if (signalGlass) {
-    vec2 drift = vec2(.018 * sin(time * .85), .016 * cos(time * .68));
-    // Keep the brightest part off the last column of the typing meter.
-    q = mix(uv, point / size, .38) - vec2(.892, .19) - parallax - drift * power;
+    // Keep the brightest part stationary and off the last column of the typing meter.
+    q = mix(uv, point / size, .38) - vec2(.892, .19);
     q *= vec2(.82, .49);
   }
   vec2 axis = vec2(.515, .857);
   float along = dot(q, axis);
   float across = dot(q, vec2(axis.y, -axis.x));
   vec2 spot = vec2(across, max(0.0, abs(along) - .026)) / .018;
-  return .52 * exp(-dot(spot,spot)) + .065 * exp(-dot(q,q) * 110.0);
+  float strength = signalGlass ? .52 : .24;
+  float halo = signalGlass ? .065 : .032;
+  return strength * exp(-dot(spot,spot)) + halo * exp(-dot(q,q) * 110.0);
 }
 
 void main() {
@@ -86,27 +114,117 @@ void main() {
 
   vec2 curved = centered * (1.0 + 0.14 * dot(centered, centered));
   float scan = .5 + .5 * sin(curved.y * size.y * 2.1);
-  float vignette = smoothstep(.32, .73, length(curved));
+  float vignette = smoothstep(signalGlass ? .32 : .42, .80, length(curved));
   float noise = grain(gl_FragCoord.xy + floor(time * 20.0));
-  float glare = reflection(point) + .045 * shoulder;
+  float glare = reflection(point) + (signalGlass ? .045 : .018) * shoulder;
   if (signalGlass) {
     // A broader overhead reflection makes the curved shoulder visible
     // against black, outside the bright red phosphor.
-    float band = uv.y + .17 * uv.x - .16 - parallax.y;
+    float band = uv.y + .17 * uv.x - .16;
     glare += .065 * exp(-band * band * 65.0) + .035 * shoulder;
     highlight *= 1.28;
     scan *= 1.7;
+  } else {
+    highlight *= 0.65;
   }
-  float sweep = dot(centered / max(length(centered), .001),
-                    vec2(cos(time * 5.2), -sin(time * 5.2)));
-  float beacon = alert * pow(max(0.0, sweep), 3.0) * (.11 + .23 * vignette);
+  // Single pop-up alert bulb illumination originating from bulbOrigin (top-right above power switch).
+  vec2 aspect = vec2(size.x / max(size.y, 1.0), 1.0);
+  vec2 toBulb = (bulbOrigin - uv) * aspect;
+  float bulbDist = length(toBulb);
+  vec2 dirToBulb = toBulb / max(bulbDist, 0.001);
+  // Sweeping beam from the rotating parabolic reflector (sweeps from right across the console to left).
+  vec2 beam2D = normalize(vec2(sin(alertPhase), 0.42 + 0.35 * cos(alertPhase)));
+  float beamAlign = max(0.0, dot(-dirToBulb, beam2D));
+  float frontFlash = 0.5 + 0.5 * cos(alertPhase);
+  float sweep = 0.22 + 0.78 * pow(beamAlign * 0.62 + frontFlash * 0.38, 2.0);
+  float falloff = 1.0 / (1.0 + bulbDist * bulbDist * (signalGlass ? 0.55 : 0.48));
+  float bulbRim = rim * (0.25 + 0.85 * max(0.0, dot(normal, dirToBulb)));
+  float bulbShoulder = shoulder * (0.2 + 0.8 * max(0.0, dot(normal, dirToBulb)));
+  float beaconWash = alert * sweep * falloff * (0.048 + 0.14 * vignette + 0.18 * bulbShoulder);
+  float beaconEdge = alert * sweep * (0.38 + 0.62 * falloff) * bulbRim * 0.54;
+  float beacon = beaconWash + beaconEdge;
+
+  // Intermittent worn-VHS tape artifact pass on the primary CRT Screen (inspired by Canvas UI VHS).
+  // Runs only during short random bursts so idle reading stays razor-sharp and undisturbed.
+  float vhsShade = 0.0;
+  vec3 vhsRadiance = vec3(0.0);
+  if (!signalGlass && power > 0.5 && vhsIntensity > 0.001) {
+    // Flip Y to bottom-up tape coordinates so head-switching noise sits at the bottom edge.
+    vec2 vUv = vec2(uv.x, 1.0 - uv.y);
+    float vt = vhsTime;
+    float vi = vhsIntensity;
+
+    float lineNoise = vhsNoise(vec2(vUv.y * 100.0, vt * 10.0));
+    float wave = (vhsNoise(vec2(vUv.y * 1.4, vt)) - 0.5) * 0.012 * vi;
+    vec2 uvn = vec2(vUv.x + wave + (lineNoise - 0.5) * 0.015 * vi, vUv.y);
+
+    // Travelling tape crease / tracking band (tcPhase).
+    float creaseScale = max(vhsCreaseNoise, 0.35);
+    float creaseWave = sin(uvn.y * 7.0 - vt * PI * 1.35);
+    float tcPhase = clamp((creaseWave - 0.86) * creaseScale, 0.0, 0.14) * 7.0 * vi;
+    float creaseMask = clamp(tcPhase, 0.0, 1.0);
+    float creaseCell = vhsHash(
+      vec2(floor(uvn.x * size.x * 0.24), floor(uvn.y * size.y * 0.5)) + floor(vt * 28.0)
+    );
+    float creaseStatic = step(0.60, creaseCell) * creaseMask;
+    float creaseStreak = smoothstep(0.45, 0.92, lineNoise) * creaseMask;
+    float creaseRed = clamp((sin((uvn.y + 0.004) * 7.0 - vt * PI * 1.35) - 0.86) * creaseScale, 0.0, 0.14) * 7.0 * vi;
+    float creaseCyan = clamp((sin((uvn.y - 0.004) * 7.0 - vt * PI * 1.35) - 0.86) * creaseScale, 0.0, 0.14) * 7.0 * vi;
+
+    // Bottom head-switching noise strip (snPhase).
+    float switchHeight = mix(0.024, 0.052, vi);
+    float snPhase = (1.0 - smoothstep(0.0, switchHeight, vUv.y)) * vi;
+    float switchCell = vhsHash(
+      vec2(
+        floor(vUv.x * size.x * 0.15 + (lineNoise - 0.5) * 18.0),
+        floor(vUv.y * size.y * 0.5) + floor(vt * 32.0)
+      )
+    );
+    float switchStatic = snPhase * smoothstep(0.32, 0.86, switchCell);
+    vec3 switchChroma = mix(
+      vec3(0.96, 0.26, 0.52),
+      vec3(0.24, 0.92, 0.98),
+      fract(lineNoise * 3.1 + vUv.x * 1.7)
+    );
+
+    // Sparse horizontal magnetic dropout dashes.
+    float rowId = floor(vUv.y * size.y * 0.35);
+    float tick = floor(vt * 18.0);
+    float rowRand = vhsHash(vec2(rowId, tick * 1.37));
+    float hasDrop = step(0.984 - 0.024 * vi, rowRand);
+    float dropStart = vhsHash(vec2(rowId + 17.3, tick));
+    float dropLen = 0.03 + 0.18 * vhsHash(vec2(rowId + 41.9, tick));
+    float inDrop = step(dropStart, uvn.x) * step(uvn.x, dropStart + dropLen);
+    float dropFade = smoothstep(dropStart, dropStart + dropLen * 0.25, uvn.x)
+      * (1.0 - smoothstep(dropStart + dropLen * 0.65, dropStart + dropLen, uvn.x));
+    float dropout = hasDrop * inDrop * dropFade * vi;
+
+    // Rolling AC hum brightness beat, animated tape grain, and boosted scanlines.
+    float acBeat = clamp(vhsNoise(vec2(0.0, vUv.y * 1.2 + vt * 0.35)) * 0.65 - 0.24, 0.0, 0.15) * vi;
+    float grainSample = vhsHash(vUv * size + fract(vt) * vec2(127.1, 311.7)) - 0.5;
+    float vhsScan = (0.5 + 0.5 * sin(vUv.y * size.y * PI)) * 0.10 * vi;
+
+    vhsShade = creaseMask * 0.16 + snPhase * 0.18 + vhsScan + max(-grainSample, 0.0) * 0.16 * vi;
+    vec3 snowTint = mix(vec3(0.92, 0.96, 1.0), tint, 0.22);
+    vhsRadiance += snowTint * (creaseStatic * 0.38 + creaseStreak * 0.16);
+    vhsRadiance += vec3(0.98, 0.28, 0.48) * creaseRed * 0.14 + vec3(0.24, 0.88, 0.98) * creaseCyan * 0.14;
+    vhsRadiance += mix(snowTint, switchChroma, 0.55) * switchStatic * 0.42;
+    vhsRadiance += mix(vec3(0.96, 0.98, 1.0), vec3(0.42, 0.94, 0.98), 0.25) * dropout * 0.46;
+    vhsRadiance += mix(vec3(0.84, 0.92, 0.96), tint, 0.25) * acBeat * 0.34;
+    vhsRadiance += snowTint * max(grainSample, 0.0) * 0.18 * vi;
+  }
 
   // Composite the optical effects with straight alpha so dark text remains
   // selectable and the light at the glass rim survives power-off.
-  float shade = .22 * vignette + power * (.048 * scan + .024 * noise);
+  float shade = (signalGlass ? .22 : .10) * vignette
+    + power * ((signalGlass ? .048 : .014) * scan + (signalGlass ? .024 : .011) * noise)
+    + vhsShade;
   vec3 radiance = vec3(highlight) + glare * mix(vec3(.86,.96,.98), tint, .12)
-    + tint * noise * .011 * power + vec3(1.,.09,.11) * beacon;
-  float alpha = clamp(shade + glare + highlight + beacon, .001, .94);
+    + tint * noise * (signalGlass ? .011 : .006) * power
+    + vec3(1.,.10,.13) * beaconWash + vec3(1.,.28,.26) * beaconEdge
+    + vhsRadiance;
+  float vhsPeak = max(vhsRadiance.r, max(vhsRadiance.g, vhsRadiance.b));
+  float alpha = clamp(shade + glare + highlight + beacon + vhsPeak, .001, .94);
   fragColor = vec4(radiance / alpha, alpha);
 }`;
 
@@ -141,11 +259,15 @@ export function createGlass(canvas: HTMLCanvasElement, signal: boolean) {
   gl.disable(gl.DITHER);
   const uniform = (name: string) => gl.getUniformLocation(program, name);
   gl.uniform1i(uniform("signalGlass"), signal ? 1 : 0);
-  const parallax = uniform("parallax");
+  const bulbOrigin = uniform("bulbOrigin");
   const lensMap = uniform("lensMap");
   const time = uniform("time");
   const power = uniform("power");
   const alert = uniform("alert");
+  const alertPhase = uniform("alertPhase");
+  const vhsIntensity = uniform("vhsIntensity");
+  const vhsTime = uniform("vhsTime");
+  const vhsCreaseNoise = uniform("vhsCreaseNoise");
   const tint = uniform("tint");
 
   return {
@@ -175,15 +297,23 @@ export function createGlass(canvas: HTMLCanvasElement, signal: boolean) {
     draw(
       seconds: number,
       powered: boolean,
-      beacon: boolean,
+      alertLevel: number,
+      phase: number,
       color: [number, number, number],
-      offsetX: number,
-      offsetY: number,
+      originX = signal ? 1.28 : 1.48,
+      originY = signal ? -0.32 : -0.1,
+      vhsLevel = 0,
+      vhsClock = 0,
+      vhsCrease = 0,
     ) {
-      gl.uniform2f(parallax, offsetX, offsetY);
+      gl.uniform2f(bulbOrigin, originX, originY);
       gl.uniform1f(time, seconds);
       gl.uniform1f(power, powered ? 1 : 0);
-      gl.uniform1f(alert, beacon ? 1 : 0);
+      gl.uniform1f(alert, alertLevel);
+      gl.uniform1f(alertPhase, phase);
+      gl.uniform1f(vhsIntensity, vhsLevel);
+      gl.uniform1f(vhsTime, vhsClock);
+      gl.uniform1f(vhsCreaseNoise, vhsCrease);
       gl.uniform3fv(tint, color);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     },

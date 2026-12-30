@@ -1,4 +1,11 @@
-import { useId, useRef, type PointerEvent, type ReactNode, type SyntheticEvent } from "react";
+import {
+  useId,
+  useLayoutEffect,
+  useRef,
+  type PointerEvent,
+  type ReactNode,
+  type SyntheticEvent,
+} from "react";
 import { KEYPAD_KEYS, type Keycap, type SocialChannel } from "@/lib/console/types";
 import { getPrinterStatusLabel, getSocialLinkConfig } from "@/lib/console/controller";
 import type { ConsoleHardwareState } from "./ConsoleShell";
@@ -10,6 +17,7 @@ import {
   socialChannels,
   units,
 } from "./hardwareLayout";
+import { modulePose } from "./moduleMotion";
 import { SignalMonitor } from "./SignalMonitor";
 
 const socialNames = { github: "GitHub", linkedin: "LinkedIn", email: "Email" };
@@ -62,12 +70,65 @@ export function HardwareControls({
   state: ConsoleHardwareState;
   signalGlass: ReactNode;
 }) {
-  const { isMobileLayout: mobile, printerState, safetyCoverOpen } = state;
-  const layout = state.layout;
+  const { isMobileLayout: mobile, printerState, safetyCoverOpen, layout, moduleTurn, moduleFrame } =
+    state;
+  const rotor = useRef<HTMLDivElement>(null);
+  const [x, y, w, h] = layout.panel;
+  useLayoutEffect(() => {
+    const drum = rotor.current;
+    if (!drum || !mobile) return;
+    // When WebGL is drawing on demand its frame can trail the animation clock.
+    // Paint the legends with that frame, or follow the clock directly in CSS.
+    const update = () => {
+      const turn = moduleFrame.get() ?? moduleTurn.get();
+      const { angle, scale } = modulePose(turn);
+      // WebKit can paint both faces through a nested preserve-3d transform.
+      drum.dataset.face = turn > 0.5 ? "printer" : "keys";
+      drum.style.transform = `scale(${scale}) rotateX(${angle}rad)`;
+    };
+    update();
+    const frame = moduleFrame.on("change", update);
+    const fallback = moduleTurn.on("change", () => {
+      if (moduleFrame.get() === null) update();
+    });
+    return () => {
+      frame();
+      fallback();
+      delete drum.dataset.face;
+      drum.style.removeProperty("transform");
+    };
+  }, [mobile, moduleTurn, moduleFrame]);
   const printerLabel = getPrinterStatusLabel(printerState);
   const asset = (name: string) => `url(/console/${mobile ? "mobile-" : ""}${name}.svg)`;
   const printing = printerState !== "ready";
   const contact = (key: Keycap) => keyEvents(state, key, (down) => state.onCapContact(key, down));
+
+  const socialDeck = (
+    <div role="group" aria-label="Social Deck">
+      {socialChannels.map((channel) => {
+        const { href, external } = getSocialLinkConfig(channel);
+        return (
+          <a
+            key={channel}
+            aria-label={`Social Deck ${socialNames[channel]}`}
+            href={href}
+            target={external ? "_blank" : undefined}
+            rel={external ? "noopener noreferrer" : undefined}
+            data-pressed={state.activeSocial === channel}
+            draggable={false}
+            {...keyEvents(state, channel)}
+            onClick={() => state.onSocialAction(channel)}
+            className="social"
+            style={bounds(layout.controls[channel])}
+          >
+            <span aria-hidden="true">
+              <i style={{ backgroundImage: asset(channel) }} />
+            </span>
+          </a>
+        );
+      })}
+    </div>
+  );
 
   return (
     <nav aria-label="Console Hardware Controls" className="hardware">
@@ -101,8 +162,20 @@ export function HardwareControls({
           <span>on</span>
         </button>
       </div>
-      {(!mobile || !state.showPrinter) && (
-        <div role="group" aria-label="Navigation Keypad" className="module">
+      {mobile && <div className="module-bay" style={bounds(layout.panel)} />}
+      <div
+        ref={rotor}
+        className="module-rotor"
+        style={mobile ? { transformOrigin: `${units(x + w / 2)} ${units(y + h / 2)}` } : undefined}
+      >
+        {mobile && <div className="module-edge" style={bounds(layout.panel)} />}
+        <div
+          role="group"
+          aria-label="Navigation Keypad"
+          className="module"
+          inert={mobile && state.showPrinter}
+          aria-hidden={mobile && state.showPrinter}
+        >
           <div className="well" style={bounds(layout.panel)} />
           {KEYPAD_KEYS.map((key) => (
             <button
@@ -124,33 +197,14 @@ export function HardwareControls({
             </button>
           ))}
         </div>
-      )}
-      <div role="group" aria-label="Social Deck">
-        {socialChannels.map((channel) => {
-          const { href, external } = getSocialLinkConfig(channel);
-          return (
-            <a
-              key={channel}
-              aria-label={`Social Deck ${socialNames[channel]}`}
-              href={href}
-              target={external ? "_blank" : undefined}
-              rel={external ? "noopener noreferrer" : undefined}
-              data-pressed={state.activeSocial === channel}
-              draggable={false}
-              {...keyEvents(state, channel)}
-              onClick={() => state.onSocialAction(channel)}
-              className="social"
-              style={bounds(layout.controls[channel])}
-            >
-              <span aria-hidden="true">
-                <i style={{ backgroundImage: asset(channel) }} />
-              </span>
-            </a>
-          );
-        })}
-      </div>
-      {(!mobile || state.showPrinter) && (
-        <div role="group" aria-label="Thermal Printer" className="module printer">
+        {!mobile && socialDeck}
+        <div
+          role="group"
+          aria-label="Thermal Printer"
+          className="module printer"
+          inert={mobile && !state.showPrinter}
+          aria-hidden={mobile && !state.showPrinter}
+        >
           <div className="well" style={bounds(layout.printer)} />
           <button
             aria-label="Download PDF CV"
@@ -185,7 +239,8 @@ export function HardwareControls({
             </div>
           </div>
         </div>
-      )}
+      </div>
+      {mobile && socialDeck}
       {mobile && (
         <button
           role="switch"
@@ -198,7 +253,12 @@ export function HardwareControls({
         >
           <span>KEYS</span>
           <span>CV</span>
-          <i style={{ backgroundImage: asset("slider"), height: units(43.7) }} />
+          <i className="selector-socket" aria-hidden="true">
+            <i className="selector-paddle">
+              <i className="led" />
+              <i className="led" />
+            </i>
+          </i>
         </button>
       )}
     </nav>

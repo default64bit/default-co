@@ -229,4 +229,41 @@ describe("ConsoleShell — Navigation, Bash Terminal & CLI Views", () => {
       await within(log).findByText(/Senior Frontend & Product Engineer/i),
     ).toBeInTheDocument();
   });
+
+  it("keeps the custom caret active while typing, shows inline ghost completion, and offers clickable command discovery", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<ConsoleShell initialRoute="/" />);
+
+    const input = screen.getByRole("textbox", { name: /command prompt/i });
+    expect(container.querySelector(".cli-caret")).toBeInTheDocument();
+
+    // Custom caret stays mounted while typing (never reverts to native browser caret)
+    await user.type(input, "wo");
+    expect(container.querySelector(".cli-caret")).toBeInTheDocument();
+    expect(container.querySelector(".cli-mirror-text")?.textContent).toBe("wo");
+    expect(container.querySelector(".cli-ghost")?.textContent).toBe("rk-history");
+
+    // Clicking the Tab chip autocompletes the command
+    await user.click(screen.getByRole("button", { name: /autocomplete command/i }));
+    expect(input).toHaveValue("work-history");
+
+    // Clear input and open the guided Commands drawer for non-tech-savvy users
+    await user.clear(input);
+    await user.click(screen.getByRole("button", { name: /toggle command suggestions/i }));
+    const listbox = screen.getByRole("listbox", { name: /suggested commands/i });
+    const aboutOption = within(listbox)
+      .getAllByRole("option")
+      .find((opt) => opt.textContent?.includes("about"));
+    expect(aboutOption).toBeDefined();
+    await user.click(aboutOption!);
+
+    expect(window.location.pathname).toBe("/about");
+    expect(screen.getByText(/DefaultOS 64-bit/i)).toBeInTheDocument();
+
+    // Top bar semantic navigation links allow one-click browsing across routes
+    const nav = screen.getByRole("navigation", { name: /console navigation/i });
+    await user.click(within(nav).getByRole("link", { name: "Contact" }));
+    expect(window.location.pathname).toBe("/contact");
+    expect(screen.getByText("kasra@default.co")).toBeInTheDocument();
+  });
 });

@@ -1,9 +1,11 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
-import { useFrame } from "@react-three/fiber";
+import { useFrame, useThree } from "@react-three/fiber";
 import { useTexture } from "@react-three/drei";
 import * as THREE from "three";
 import { PROFILE } from "@/content/site";
+import type { PrinterState } from "@/lib/console/types";
 import type { ConsoleHardwareState } from "./ConsoleShell";
+import { RECEIPT_HEIGHT, receiptRestFed, sampleReceiptPose } from "./receiptMotion";
 
 function useReceiptTexture(mobile: boolean) {
   const [paper, barcode, rule] = useTexture(
@@ -50,54 +52,88 @@ export function Receipt({ state }: { state: ConsoleHardwareState }) {
     scale,
   } = state.layout;
   const texture = useReceiptTexture(mobile);
+  const invalidate = useThree((s) => s.invalidate);
   const mesh = useRef<THREE.Mesh<THREE.PlaneGeometry, THREE.MeshStandardMaterial>>(null);
   const start = useRef(0);
-  useLayoutEffect(() => {
-    start.current = performance.now();
-  }, [printerState]);
+  const prevState = useRef<PrinterState>(printerState);
+  const reloading = useRef(false);
+  const lastFed = useRef(receiptRestFed(mobile));
+  const printStartFed = useRef<number | undefined>(undefined);
 
-  useFrame(({ invalidate }) => {
+  useLayoutEffect(() => {
+    const previous = prevState.current;
+    prevState.current = printerState;
+    start.current = performance.now();
+
+    if (previous === "dropping" && printerState === "ready" && !reducedMotion) {
+      reloading.current = true;
+      lastFed.current = 0;
+    } else if (printerState === "printing") {
+      printStartFed.current = reloading.current ? lastFed.current : undefined;
+      reloading.current = false;
+    } else if (printerState !== "ready") {
+      reloading.current = false;
+      printStartFed.current = undefined;
+    } else {
+      reloading.current = false;
+      printStartFed.current = undefined;
+    }
+    invalidate();
+  }, [invalidate, printerState, reducedMotion]);
+
+  useFrame(({ invalidate: requestFrame }) => {
     const slip = mesh.current;
     if (!slip) return;
     const t = Math.max(0, (performance.now() - start.current) / 1000);
-    const dropping = printerState === "dropping";
-    const drop = dropping && !reducedMotion ? Math.min(1, t / 0.56) : 0;
-    const progress =
-      printerState === "ready"
-        ? 0
-        : printerState === "printing" && !reducedMotion
-          ? Math.min(1, Math.floor(t * 30) / 35)
-          : 1;
-    const fed = (mobile ? 116 : 88) + (mobile ? 91 : 119) * progress;
+    const pose = sampleReceiptPose({
+      printerState,
+      elapsedSeconds: t,
+      reloading: reloading.current,
+      mobile,
+      reducedMotion,
+      startFed: printStartFed.current,
+    });
+    lastFed.current = pose.fed;
+    if (reloading.current && !pose.animating) {
+      reloading.current = false;
+    }
+
     const { position, uv } = slip.geometry.attributes;
     // UVs stay fixed on the paper. Rows still inside the slot collapse to its
-    // top edge, instead of compressing the entire printed image during feed.
+    // top edge so both printing and post-drop reload emerge cleanly from the slot.
     for (let i = 0; i < position.count; i++) {
-      const along = Math.max(0, fed - uv.getY(i) * 207);
-      const u = along / 207;
-      const bend = reducedMotion ? 0 : 0.85 * u + drop * Math.sin(u * 6 + t * 8);
+      const vx = uv.getX(i) - 0.5;
+      const along = Math.max(0, pose.fed - uv.getY(i) * RECEIPT_HEIGHT);
+      const u = along / RECEIPT_HEIGHT;
+      const flutterWave =
+        pose.flutter > 0
+          ? pose.flutter * (0.75 * Math.sin(u * 5.8 + t * 11) + 0.45 * vx * Math.cos(u * 4.2 + t * 9))
+          : 0;
+      const bend = reducedMotion ? 0 : 0.85 * u + flutterWave;
+      const zCurve = 28 * Math.sin(u * 3.1) + 32 * bend + 16 * pose.flutter * vx * u;
       position.setXYZ(
         i,
-        (uv.getX(i) - 0.5) * 162,
-        -along * (1 - bend * bend * 0.12),
-        28 * Math.sin(u * 3.1) + 32 * bend,
+        vx * 162,
+        -along * (1 - Math.min(0.35, bend * bend * 0.12)),
+        zCurve,
       );
     }
     position.needsUpdate = true;
     slip.geometry.computeVertexNormals();
-    slip.position.y = -drop * drop * 270;
-    slip.position.x = drop * 17;
-    slip.rotation.z = -0.16 * drop;
-    slip.rotation.x = drop * 0.62;
-    slip.material.opacity = 1 - THREE.MathUtils.smoothstep(drop, 0.65, 1);
-    if (!reducedMotion && ((dropping && drop < 1) || (printerState === "printing" && progress < 1)))
-      invalidate();
+    slip.position.set(pose.posX, pose.posY, 0);
+    slip.rotation.set(pose.rotX, pose.rotY, pose.rotZ);
+    slip.material.opacity = pose.opacity;
+    slip.visible = pose.opacity > 0.005;
+
+    if (pose.animating) {
+      requestFrame();
+    }
   });
 
   return (
     <group position={[x + w / 2, -y - h * 0.42, 49]} scale={scale}>
       <mesh ref={mesh} frustumCulled={false}>
-        <planeGeometry args={[162, 207, 1, 44]} />
+        <planeGeometry args={[162, 207, 4, 44]} />
         <meshStandardMaterial map={texture} transparent roughness={0.95} side={THREE.DoubleSide} />
       </mesh>
     </group>

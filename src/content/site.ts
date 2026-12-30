@@ -8,6 +8,7 @@ export interface ProfileData {
   readonly brand: string;
   readonly fullName: string;
   readonly handle: string;
+  readonly avatarUrl: string;
   readonly role: string;
   readonly tagline: string;
   readonly location: string;
@@ -64,6 +65,7 @@ export const PROFILE: ProfileData = {
   brand: "/Default",
   fullName: "Kasra Keshvardoost",
   handle: "default64bit",
+  avatarUrl: "/profile-avatar.png",
   role: "Software Engineer",
   tagline: "Interactive systems, frontend architecture, and tactile web engineering.",
   location: "Remote · Global",

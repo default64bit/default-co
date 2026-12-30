@@ -10,8 +10,8 @@ export function ConsoleHardwareViewport({ state }: { state: ConsoleHardwareState
   const [ready, setReady] = useState(false);
 
   const { width, height } = state.layout;
-  // Leave space outside the case for the hinged guard, dial and falling receipt.
-  const top = 72;
+  // Leave space outside the case for the pop-up alert bulb, hinged guard, dial and falling receipt.
+  const top = 96;
   const bottom = 245;
   return (
     <div

@@ -3,6 +3,7 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -51,11 +52,16 @@ import {
   type TextSizeStep,
 } from "@/lib/console/types";
 import type { CrtGlassOverlayProps } from "./CrtGlassOverlay";
+import { useModuleTurn } from "./moduleMotion";
 import { HardwareControls } from "./HardwareControls";
+import { alertBulbAnchor, bulbOriginInRect } from "./alertBeacon";
 import { bounds, hardwareLayout, type Actuator } from "./hardwareLayout";
 import { BootSequenceOverlay } from "./BootSequenceOverlay";
+import { CommandPromptBar } from "./CommandPromptBar";
 import { ConsoleContext } from "./ConsoleContext";
+import { MastheadAvatar, type MastheadAvatarProps } from "./MastheadAvatar";
 import { CommandPromptLine, TerminalEntryOutput } from "./TerminalViews";
+import { getPortfolioBySlug } from "@/content/site";
 
 type KeyContact = { key: Keycap | SocialChannel; x: number; y: number; down: boolean };
 
@@ -76,6 +82,8 @@ export interface ConsoleHardwareState {
   reducedMotion: boolean;
   isMobileLayout: boolean;
   showPrinter: boolean;
+  moduleTurn: MotionValue<number>;
+  moduleFrame: MotionValue<number | null>;
   onToggleModule: () => void;
   onToggleSafetyCover: () => void;
   onTogglePowerSwitch: () => void;
@@ -100,6 +108,8 @@ export interface ConsoleShellProps {
   HardwareViewport?: ComponentType<{ state: ConsoleHardwareState }>;
   /** Optional CRT glass overlay component. */
   CrtOverlay?: ComponentType<CrtGlassOverlayProps>;
+  /** Optional masthead profile avatar component override. */
+  ProfileAvatar?: ComponentType<MastheadAvatarProps>;
 }
 
 function defaultDownloadCv(cvPath: string, fileName: string) {
@@ -120,10 +130,14 @@ export function ConsoleShell({
   onDownloadCv = defaultDownloadCv,
   HardwareViewport,
   CrtOverlay,
+  ProfileAvatar = MastheadAvatar,
 }: ConsoleShellProps) {
   const resolvedInitialRoute =
     initialRoute ?? (typeof window !== "undefined" ? window.location.pathname : "/");
-  const initialRouteRef = useRef(resolvedInitialRoute.replace(/\/+$/, "") || "/");
+  const [initialRoutePath] = useState(
+    () => resolvedInitialRoute.replace(/\/+$/, "") || "/",
+  );
+  const initialRouteRef = useRef(initialRoutePath);
 
   const [power, setPower] = useState<PowerState>("on");
   const [bootPhase, setBootPhase] = useState<BootPhase>("idle");
@@ -137,6 +151,7 @@ export function ConsoleShell({
   const contacts = useRef(new Map<Keycap, number>());
   const releases = useRef(new Map<Keycap, number>());
   const [printerState, setPrinterState] = useState<PrinterState>("ready");
+  const [printerReloading, setPrinterReloading] = useState(false);
 
   const textSize = useSyncExternalStore(
     subscribePreferences,
@@ -151,6 +166,7 @@ export function ConsoleShell({
   const [printerSelected, setPrinterSelected] = useState(false);
   const [reducedMotion, setReducedMotion] = useState(false);
   const [extraWidth, setExtraWidth] = useState(0);
+  const [consoleMaxWidth, setConsoleMaxWidth] = useState<number | null>(null);
   const [isMobileLayout, setIsMobileLayout] = useState(false);
 
   const [showSsrInitial, setShowSsrInitial] = useState(Boolean(children));
@@ -231,21 +247,36 @@ export function ConsoleShell({
 
   useEffect(() => clearScheduled, [clearScheduled]);
 
-  // Detect prefers-reduced-motion and viewport breakpoint
-  useEffect(() => {
+  // Resolve the touch layout before painting interactive hit areas, including rotated phones.
+  useLayoutEffect(() => {
     if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
       return;
     }
     const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const mobileQuery = window.matchMedia("(max-width: 899px)");
+    const mobileQuery = window.matchMedia(
+      "(max-width: 899px), (max-width: 1024px) and (pointer: coarse), (max-width: 1024px) and (max-height: 500px)",
+    );
 
     const update = () => {
       setReducedMotion(motionQuery.matches);
       setIsMobileLayout(mobileQuery.matches);
-      // Preserve the original artboard scale for every part except the CRT.
-      const width = document.documentElement.clientWidth || window.innerWidth;
-      const original = Math.min(width * 0.88056, 1268, Math.max(744, window.innerHeight * 1.08));
-      setExtraWidth(mobileQuery.matches ? 0 : (Math.min(width, 1280) / original - 1) * 1268);
+      if (mobileQuery.matches) {
+        setExtraWidth(0);
+        setConsoleMaxWidth(null);
+        return;
+      }
+      // Fit the full 853-unit case below the masthead, scaling controls and hit areas together.
+      const viewportWidth = document.documentElement.clientWidth || window.innerWidth;
+      const viewportHeight = window.innerHeight;
+      const mastheadH = Math.min(Math.max(viewportHeight * 0.098, 70), 112);
+      const mastheadGap = Math.min(Math.max(viewportHeight * 0.024, 14), 28);
+      const availH = Math.max(320, viewportHeight * 0.92 - mastheadH - mastheadGap);
+      const maxConsoleW = Math.min(viewportWidth * 0.92, 1200);
+      const neededArtboardW = (maxConsoleW * 853) / availH;
+      const nextExtra = Math.max(0, Math.min(520, neededArtboardW - 1268));
+      const maxWidthForHeight = Math.floor((availH * (1268 + nextExtra)) / 853);
+      setExtraWidth(nextExtra);
+      setConsoleMaxWidth(Math.min(maxConsoleW, maxWidthForHeight));
     };
     update();
 
@@ -386,6 +417,7 @@ export function ConsoleShell({
     clearScheduled();
     printerStateRef.current = "ready";
     setPrinterState("ready");
+    setPrinterReloading(false);
     setActiveKeys({});
     setActiveSocial(null);
     setPower("booting");
@@ -447,6 +479,7 @@ export function ConsoleShell({
 
       printerStateRef.current = "printing";
       setPrinterState("printing");
+      setPrinterReloading(false);
       setSignalMode("printing");
 
       scheduleTimeout(() => {
@@ -465,11 +498,17 @@ export function ConsoleShell({
       scheduleTimeout(() => {
         printerStateRef.current = "ready";
         setPrinterState("ready");
+        if (!reducedMotion) {
+          setPrinterReloading(true);
+          scheduleTimeout(() => {
+            setPrinterReloading(false);
+          }, 540);
+        }
       }, 2650);
 
       return true;
     },
-    [audioHooks, onDownloadCv, power, pulseKey, scheduleTimeout, triggerRecoil],
+    [audioHooks, onDownloadCv, power, pulseKey, reducedMotion, scheduleTimeout, triggerRecoil],
   );
 
   const executeCommand = useCallback(
@@ -602,6 +641,7 @@ export function ConsoleShell({
           setSignalMode("off");
           printerStateRef.current = "ready";
           setPrinterState("ready");
+          setPrinterReloading(false);
         },
         reducedMotion ? 120 : 420,
       );
@@ -660,15 +700,38 @@ export function ConsoleShell({
     [audioHooks, flashSignal, power, scheduleTimeout, triggerRecoil],
   );
 
+  // Scroll only the CRT, keeping the keypad under the user's finger.
+  const revealSelection = useCallback(
+    (picker: NonNullable<ActiveSubmenu>, index: number) => {
+      const history = scrollRef.current;
+      if (!history) return;
+      const lists = history.querySelectorAll(`[data-picker="${picker}"]`);
+      const item = lists[lists.length - 1]?.children[index];
+      if (!item) return;
+      const viewport = history.getBoundingClientRect();
+      const card = item.getBoundingClientRect();
+      if (card.top >= viewport.top && card.bottom <= viewport.bottom) return;
+      const inset = Math.max(0, (viewport.height - card.height) / 2);
+      history.scrollTo?.({
+        top: Math.max(0, history.scrollTop + card.top - viewport.top - inset),
+        behavior: reducedMotion ? "instant" : "smooth",
+      });
+    },
+    [reducedMotion],
+  );
+
   const handleMoveSelection = useCallback(
     (delta: -1 | 1) => {
-      if (activeSubmenu === "portfolios") {
-        setSelectedPortfolioIndex((prev) => (prev + delta + PORTFOLIOS.length) % PORTFOLIOS.length);
-      } else if (activeSubmenu === "menu") {
-        setSelectedMenuIndex((prev) => (prev + delta + MENU_ITEMS.length) % MENU_ITEMS.length);
-      }
+      if (!activeSubmenu) return;
+      const projects = activeSubmenu === "portfolios";
+      const index = projects ? selectedPortfolioIndex : selectedMenuIndex;
+      const count = projects ? PORTFOLIOS.length : MENU_ITEMS.length;
+      const next = (index + delta + count) % count;
+      if (projects) setSelectedPortfolioIndex(next);
+      else setSelectedMenuIndex(next);
+      revealSelection(activeSubmenu, next);
     },
-    [activeSubmenu],
+    [activeSubmenu, revealSelection, selectedMenuIndex, selectedPortfolioIndex],
   );
 
   const handleCancelOrRefocusMenu = useCallback(() => {
@@ -684,15 +747,11 @@ export function ConsoleShell({
       (showSsrInitial && initialRouteRef.current === "/") ||
       entries.some((entry) => entry.kind === "menu");
     if (hasMenuVisible) {
-      const menus = scrollRef.current?.querySelectorAll(".landing-menu");
-      menus?.[menus.length - 1]?.scrollIntoView?.({
-        block: "nearest",
-        behavior: reducedMotion ? "auto" : "smooth",
-      });
+      revealSelection("menu", 0);
     } else {
       executeCommand("menu", { syncUrl: false, recordHistory: false });
     }
-  }, [entries, executeCommand, inputValue, reducedMotion, showSsrInitial]);
+  }, [entries, executeCommand, inputValue, revealSelection, showSsrInitial]);
 
   const handleConfirmCurrent = useCallback(() => {
     if (inputValue.trim().length > 0) {
@@ -734,12 +793,14 @@ export function ConsoleShell({
         case "Up":
         case "Left":
           flashSignal("typing");
-          handleMoveSelection(-1);
+          if (activeSubmenu) handleMoveSelection(-1);
+          else scrollCrtByPage(-1);
           break;
         case "Down":
         case "Right":
           flashSignal("typing");
-          handleMoveSelection(1);
+          if (activeSubmenu) handleMoveSelection(1);
+          else scrollCrtByPage(1);
           break;
         case "Enter":
           handleConfirmCurrent();
@@ -754,6 +815,8 @@ export function ConsoleShell({
       }
     },
     [
+      activeSubmenu,
+      scrollCrtByPage,
       audioHooks,
       executeCommand,
       finishBootImmediately,
@@ -930,6 +993,11 @@ export function ConsoleShell({
     triggerRecoil("selector", 0.6);
   }, [printerState, triggerRecoil]);
 
+  const showPrinter = printerSelected || printerState !== "ready";
+  const moduleTurn = useMotionValue(0);
+  const moduleFrame = useMotionValue<number | null>(null);
+  useModuleTurn(moduleTurn, showPrinter, reducedMotion || !isMobileLayout);
+
   const hardwareState: ConsoleHardwareState = useMemo(
     () => ({
       power,
@@ -948,7 +1016,9 @@ export function ConsoleShell({
       recoil,
       reducedMotion,
       isMobileLayout,
-      showPrinter: printerSelected || printerState !== "ready",
+      showPrinter,
+      moduleTurn,
+      moduleFrame,
       onToggleModule: toggleModule,
       onToggleSafetyCover: handleToggleSafetyCover,
       onTogglePowerSwitch: handleTogglePowerSwitch,
@@ -973,7 +1043,9 @@ export function ConsoleShell({
       isMobileLayout,
       power,
       printerState,
-      printerSelected,
+      showPrinter,
+      moduleTurn,
+      moduleFrame,
       toggleModule,
       recoil,
       reducedMotion,
@@ -987,6 +1059,11 @@ export function ConsoleShell({
     ],
   );
 
+  const bulbAnchor = useMemo(
+    () => alertBulbAnchor(layout.controls.rocker, isMobileLayout),
+    [layout.controls.rocker, isMobileLayout],
+  );
+
   const glass = (variant: CrtGlassOverlayProps["variant"]) =>
     CrtOverlay ? (
       <CrtOverlay
@@ -995,12 +1072,76 @@ export function ConsoleShell({
         alertActive={alertBeaconActive}
         theme={crtTheme}
         reducedMotion={reducedMotion}
+        bulbOrigin={bulbOriginInRect(
+          variant === "signal" ? layout.signal : layout.screen,
+          bulbAnchor,
+        )}
       />
     ) : null;
 
   const home = showSsrInitial
-    ? entries.length === 0
+    ? entries.length === 0 && initialRoutePath === "/"
     : entries.length === 1 && entries[0].kind === "menu";
+
+  const activeBreadcrumb = useMemo(() => {
+    const latest = entries.at(-1);
+    const homeCrumb = { label: "Home", href: "/", command: "menu" };
+    const portfoliosCrumb = { label: "Portfolios", href: "/portfolios", command: "portfolios" };
+    if (latest) {
+      switch (latest.kind) {
+        case "menu":
+          return { route: "/", segments: [homeCrumb], active: "Overview" };
+        case "about":
+        case "neofetch":
+          return { route: "/about", segments: [homeCrumb], active: "About" };
+        case "work-history":
+          return { route: "/work-history", segments: [homeCrumb], active: "Work History" };
+        case "portfolios":
+          return { route: "/portfolios", segments: [homeCrumb], active: "Portfolios" };
+        case "portfolio-detail": {
+          const project = getPortfolioBySlug(latest.slug);
+          return {
+            route: `/portfolios/${latest.slug}`,
+            segments: [homeCrumb, portfoliosCrumb],
+            active: project?.title ?? latest.slug,
+          };
+        }
+        case "contact":
+          return { route: "/contact", segments: [homeCrumb], active: "Contact" };
+        case "help":
+          return { route: "/help", segments: [homeCrumb], active: "Command Guide" };
+        default:
+          return { route: "/", segments: [homeCrumb], active: latest.command || "Terminal" };
+      }
+    }
+    if (showSsrInitial) {
+      const path = initialRoutePath;
+      if (path === "/about") return { route: "/about", segments: [homeCrumb], active: "About" };
+      if (path === "/work-history")
+        return { route: "/work-history", segments: [homeCrumb], active: "Work History" };
+      if (path === "/portfolios")
+        return { route: "/portfolios", segments: [homeCrumb], active: "Portfolios" };
+      if (path.startsWith("/portfolios/")) {
+        const slug = path.slice("/portfolios/".length);
+        const project = getPortfolioBySlug(slug);
+        return {
+          route: path,
+          segments: [homeCrumb, portfoliosCrumb],
+          active: project?.title ?? slug,
+        };
+      }
+      if (path === "/contact") return { route: "/contact", segments: [homeCrumb], active: "Contact" };
+    }
+    return { route: "/", segments: [homeCrumb], active: "Overview" };
+  }, [entries, initialRoutePath, showSsrInitial]);
+
+  const topNavItems = [
+    { label: "Home", href: "/", command: "menu", match: "/" },
+    { label: "Portfolios", href: "/portfolios", command: "portfolios", match: "/portfolios" },
+    { label: "Work", href: "/work-history", command: "work-history", match: "/work-history" },
+    { label: "About", href: "/about", command: "about", match: "/about" },
+    { label: "Contact", href: "/contact", command: "contact", match: "/contact" },
+  ] as const;
 
   const consoleContextValue = useMemo(
     () => ({
@@ -1018,15 +1159,28 @@ export function ConsoleShell({
         data-power={power}
         data-mobile={isMobileLayout}
         data-printer={printerState}
+        data-printer-reloading={printerReloading}
         data-alert={alertBeaconActive}
       >
-        <div className="console-size">
+        <div
+          className="console-size"
+          style={
+            !isMobileLayout && consoleMaxWidth !== null
+              ? { maxWidth: `${consoleMaxWidth}px` }
+              : undefined
+          }
+        >
           <header className="masthead">
-            <div>{PROFILE.brand}</div>
-            <p>
-              {PROFILE.role}
-              <i aria-hidden="true" />
-            </p>
+            <div className="masthead-avatar">
+              <ProfileAvatar
+                alt="Steaming 3D ASCII coffee mug"
+                isMobileLayout={isMobileLayout}
+              />
+            </div>
+            <div className="masthead-copy">
+              <div className="masthead-brand">{PROFILE.brand}</div>
+              <p>{PROFILE.role}</p>
+            </div>
           </header>
           <motion.div
             className="console-body"
@@ -1047,7 +1201,7 @@ export function ConsoleShell({
               style={bounds(layout.screen)}
               data-home={home}
               data-size={textSize}
-              className="crt-screen-frame absolute z-10 flex flex-col overflow-hidden bg-[var(--crt-bg)] font-mono text-[var(--crt-fg)]"
+              className="crt-screen-frame absolute z-10 flex flex-col overflow-hidden text-[var(--crt-fg)]"
               onClick={() => {
                 if (power === "on" && !isMobileLayout && !window.getSelection()?.toString()) {
                   inputRef.current?.focus();
@@ -1085,6 +1239,62 @@ export function ConsoleShell({
                   transition={{ duration: reducedMotion ? 0.08 : 0.35 }}
                   className="terminal-session flex h-full flex-col"
                 >
+                  {/* Modern Dark Window Chrome & Quick Navigation */}
+                  <div
+                    className="crt-topbar shrink-0"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <div className="crt-breadcrumb">
+                      <span className="crt-brand-mark" aria-hidden="true">
+                        /
+                      </span>
+                      {activeBreadcrumb.segments.map((seg) => (
+                        <span key={seg.href} className="inline-flex items-center gap-[0.45em]">
+                          <a
+                            href={seg.href}
+                            className="crt-crumb-link"
+                            onClick={(e) => {
+                              e.preventDefault();
+                              executeCommand(seg.command);
+                            }}
+                          >
+                            {seg.label}
+                          </a>
+                          <span className="crt-crumb-sep" aria-hidden="true">
+                            {"//"}
+                          </span>
+                        </span>
+                      ))}
+                      <span className="crt-crumb-active">
+                        <span className="crt-live-dot" aria-hidden="true" />
+                        <span className="truncate">{activeBreadcrumb.active}</span>
+                      </span>
+                    </div>
+
+                    <nav aria-label="Console navigation" className="crt-nav">
+                      {topNavItems.map((item) => {
+                        const isActive =
+                          item.match === "/"
+                            ? activeBreadcrumb.route === "/"
+                            : activeBreadcrumb.route.startsWith(item.match);
+                        return (
+                          <a
+                            key={item.href}
+                            href={item.href}
+                            data-active={isActive}
+                            className="crt-nav-link"
+                            onClick={(e) => {
+                              e.preventDefault();
+                              executeCommand(item.command);
+                            }}
+                          >
+                            {item.label}
+                          </a>
+                        );
+                      })}
+                    </nav>
+                  </div>
+
                   {/* Scrollable Append-Only Terminal History */}
                   <div
                     ref={scrollRef}
@@ -1093,7 +1303,7 @@ export function ConsoleShell({
                     aria-label="Terminal History"
                     aria-live="polite"
                     aria-relevant="additions"
-                    className={`history flex-1 space-y-4 overflow-y-auto focus:outline-none ${
+                    className={`history flex-1 space-y-8 overflow-y-auto focus:outline-none ${
                       reducedMotion ? "" : "scroll-smooth"
                     }`}
                   >
@@ -1112,34 +1322,25 @@ export function ConsoleShell({
                     ))}
                   </div>
 
-                  {/* Bash Command Prompt */}
-                  <form onSubmit={handleFormSubmit} className="prompt flex items-center">
-                    <label htmlFor="console-command-input" className="shrink-0">
-                      root@default.co<span>:~$</span>
-                    </label>
-                    <div className="input-slot">
-                      <input
-                        id="console-command-input"
-                        ref={inputRef}
-                        type="text"
-                        value={inputValue}
-                        disabled={power !== "on"}
-                        autoComplete="off"
-                        autoCorrect="off"
-                        autoCapitalize="none"
-                        spellCheck={false}
-                        aria-label="Command prompt"
-                        onChange={(e) => {
-                          setInputValue(e.target.value);
-                          setHistoryCursor(null);
-                          flashSignal("typing");
-                        }}
-                        onKeyDown={handlePromptKeyDown}
-                        className="w-full bg-transparent text-[var(--crt-heading)] placeholder:text-zinc-500 focus:outline-none"
-                      />
-                      {!inputValue && <i aria-hidden="true" />}
-                    </div>
-                  </form>
+                  {/* Modern CLI Command Prompt with Persistent Custom Caret & Command Suggestions */}
+                  <CommandPromptBar
+                    inputRef={inputRef}
+                    value={inputValue}
+                    disabled={power !== "on"}
+                    isMobileLayout={isMobileLayout}
+                    onChange={(nextValue) => {
+                      setInputValue(nextValue);
+                      setHistoryCursor(null);
+                      flashSignal("typing");
+                    }}
+                    onKeyDown={handlePromptKeyDown}
+                    onSubmit={handleFormSubmit}
+                    onRunSuggestion={(command) => executeCommand(command)}
+                    onAutocomplete={(completed) => {
+                      setInputValue(completed);
+                      flashSignal("typing");
+                    }}
+                  />
                 </motion.div>
               )}
 

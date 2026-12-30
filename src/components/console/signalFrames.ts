@@ -3,6 +3,84 @@ import type { SignalMode } from "@/lib/console/types";
 export const columns = 45;
 export const rows = 25;
 
+export type SignalTone = "cyan" | "amber" | "green" | "red" | "off";
+
+export interface SignalPalette {
+  readonly tone: SignalTone;
+  readonly outer: string;
+  readonly core: string;
+  readonly glow: string;
+  readonly glowSoft: string;
+}
+
+const PALETTES = {
+  cyan: {
+    tone: "cyan",
+    outer: "#19d4ff",
+    core: "#c8f6ff",
+    glow: "#00c4ffc9",
+    glowSoft: "#00b8ff44",
+  },
+  typingAmber: {
+    tone: "amber",
+    outer: "#ffbe1a",
+    core: "#fff2b8",
+    glow: "#ffae00cc",
+    glowSoft: "#ff9e0044",
+  },
+  printingAmber: {
+    tone: "amber",
+    outer: "#ff8c14",
+    core: "#ffdf9e",
+    glow: "#ff7e00cc",
+    glowSoft: "#ff730044",
+  },
+  green: {
+    tone: "green",
+    outer: "#1fe67a",
+    core: "#c9ffe2",
+    glow: "#18e070cc",
+    glowSoft: "#14d86444",
+  },
+  red: {
+    tone: "red",
+    outer: "#ff174e",
+    core: "#ffb8cc",
+    glow: "#ff004cc9",
+    glowSoft: "#ff004842",
+  },
+  off: {
+    tone: "off",
+    outer: "transparent",
+    core: "transparent",
+    glow: "transparent",
+    glowSoft: "transparent",
+  },
+} as const satisfies Record<string, SignalPalette>;
+
+export function signalColor(mode: SignalMode, seconds: number): SignalPalette {
+  switch (mode) {
+    case "idle":
+      return PALETTES.cyan;
+    case "typing":
+      return PALETTES.typingAmber;
+    case "printing":
+      return PALETTES.printingAmber;
+    case "printed":
+      return PALETTES.green;
+    case "error":
+      return PALETTES.red;
+    case "navigating":
+      return seconds < 0.2 ? PALETTES.cyan : PALETTES.green;
+    case "booting":
+      if (seconds < 0.75) return PALETTES.printingAmber;
+      if (seconds < 1.75) return PALETTES.cyan;
+      return PALETTES.green;
+    case "off":
+      return PALETTES.off;
+  }
+}
+
 // Pixel intensities before the phosphor decay. Timings are in seconds so
 // dropped frames never put the meter behind the printer or boot sequence.
 export function signalFrame(mode: SignalMode, seconds: number, strike = 1) {

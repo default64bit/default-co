@@ -14,8 +14,10 @@ import {
   socialChannels,
   type Rect,
 } from "./hardwareLayout";
+import { modulePose } from "./moduleMotion";
 import { SocialLens } from "./SocialLens";
 import { Receipt } from "./Receipt";
+import { PowerAssembly } from "./PowerAssembly";
 
 function useGrain(keycap = false) {
   const texture = useMemo(() => {
@@ -63,20 +65,21 @@ type SurfaceProps = {
   grain?: THREE.Texture;
   bevel?: number;
   gloss?: number;
+  depth?: number;
 };
 
-function Surface({ rect, radius, z, color, grain, bevel = 2, gloss = 0 }: SurfaceProps) {
+function Surface({ rect, radius, z, color, grain, bevel = 2, gloss = 0, depth = 3 }: SurfaceProps) {
   const [x, y, w, h] = rect;
   const geometry = useMemo(() => {
     const shape = outline(w - 2 * bevel, h - 2 * bevel, radius - bevel);
     return new THREE.ExtrudeGeometry(shape, {
-      depth: 3,
+      depth,
       bevelSize: bevel,
       bevelThickness: bevel * 1.4,
       bevelSegments: 4,
       curveSegments: 7,
     });
-  }, [w, h, bevel, radius]);
+  }, [w, h, bevel, radius, depth]);
   useEffect(() => () => geometry.dispose(), [geometry]);
   return (
     <mesh geometry={geometry} position={[x + bevel, -y - h + bevel, z]}>
@@ -297,77 +300,6 @@ function ModuleFrame({ rect, grain, scale }: { rect: Rect; grain: THREE.Texture;
   );
 }
 
-function PowerSwitch({ state, grain }: { state: ConsoleHardwareState; grain: THREE.Texture }) {
-  const { isMobileLayout: mobile, safetyCoverOpen: open, reducedMotion, power } = state;
-  const [x, y, w, h] = state.layout.controls.rocker;
-  const hinge = useRef<THREE.Group>(null);
-  const paddle = useRef<THREE.Group>(null);
-  const beacon = useRef<THREE.Group>(null);
-  const on = power === "on" || power === "booting";
-  useFrame(({ invalidate }, dt) => {
-    if (!hinge.current || !paddle.current || !beacon.current) return;
-    dt = Math.min(dt, 0.032);
-    const angle = open ? -2.22 : 0;
-    const tilt = on ? -0.36 : 0.36;
-    const cover = hinge.current.rotation;
-    const flip = paddle.current.rotation;
-    cover.x = reducedMotion ? angle : THREE.MathUtils.damp(cover.x, angle, 13, dt);
-    flip.x = reducedMotion ? tilt : THREE.MathUtils.damp(flip.x, tilt, 24, dt);
-    if (open && !reducedMotion) beacon.current.rotation.z += Math.min(dt, 0.05) * 5.2;
-    if (
-      Math.abs(cover.x - angle) > 0.001 ||
-      Math.abs(flip.x - tilt) > 0.001 ||
-      (open && !reducedMotion)
-    )
-      invalidate();
-  });
-  return (
-    <group position={[x + w / 2, -y - h / 2, 0]}>
-      <group rotation-z={mobile ? Math.PI / 2 : 0} scale={mobile ? 0.53 : 1}>
-        <Surface rect={[-25.5, -60, 51, 120]} z={3} radius={7} grain={grain} color="#202122" />
-        <Surface rect={[-17, -36.5, 34, 73]} z={10} radius={5} color="#050506" />
-        <group ref={paddle} position={[0, 0, 26]}>
-          <RoundedBox args={[30, 68, 12]} radius={4}>
-            <meshPhysicalMaterial color="#d90709" clearcoat={0.85} roughness={0.34} />
-          </RoundedBox>
-          <RoundedBox args={[29, 17, 20]} position={[0, 0, 11]} radius={3}>
-            <meshPhysicalMaterial color="#ff3830" roughness={0.27} clearcoat={1} />
-          </RoundedBox>
-          <RoundedBox args={[26, 1.3, 1]} radius={0.45} position={[0, 6.6, 21]}>
-            <meshBasicMaterial color="#ff8f7e" />
-          </RoundedBox>
-        </group>
-      </group>
-      <group ref={hinge} position={[0, h * 0.53, 51]}>
-        <mesh rotation-z={Math.PI / 2}>
-          <cylinderGeometry args={[1.6, 1.6, w * 0.88, 16]} />
-          <meshStandardMaterial color="#77777b" metalness={0.52} roughness={0.28} />
-        </mesh>
-        <RoundedBox args={[w * 1.14, h * 1.09, 5]} radius={2} position={[0, -h * 0.54, 3]}>
-          <meshPhysicalMaterial
-            color="#e2efff"
-            transparent
-            opacity={0.087}
-            roughness={0.09}
-            clearcoat={1}
-            depthWrite={false}
-          />
-        </RoundedBox>
-        {[-1, 1].map((side) => (
-          <mesh key={side} position={[side * w * 0.555, -h * 0.54, 4]}>
-            <boxGeometry args={[1.3, h * 1.04, 3]} />
-            <meshBasicMaterial color="#cde3ff" transparent opacity={0.27} />
-          </mesh>
-        ))}
-      </group>
-      <group ref={beacon} visible={open} position={[0, h * 0.68, 32]}>
-        <pointLight color="#ff1420" intensity={95000} distance={480} position={[65, 0, 36]} />
-        <pointLight color="#ff2020" intensity={36000} distance={330} position={[-48, 0, 26]} />
-      </group>
-    </group>
-  );
-}
-
 // A continuous knurled barrel with rolled shoulders, viewed edge-on.
 function createDialGeometry() {
   const flutes = 72;
@@ -488,23 +420,87 @@ function Wheel({ state, grain }: { state: ConsoleHardwareState; grain: THREE.Tex
   );
 }
 
-// Keep the incoming module on the same short slide as its printed legends.
-function Module({ state, children }: { state: ConsoleHardwareState; children: ReactNode }) {
+function ModuleRotor({
+  state,
+  grain,
+  children,
+}: {
+  state: ConsoleHardwareState;
+  grain: THREE.Texture;
+  children: ReactNode;
+}) {
+  const { isMobileLayout: mobile, moduleTurn, moduleFrame, layout } = state;
+  const [x, y, w, h] = layout.panel;
   const carrier = useRef<THREE.Group>(null);
-  const started = useRef(0);
+  const invalidate = useThree((s) => s.invalidate);
   useLayoutEffect(() => {
-    started.current = performance.now();
-  }, [state.showPrinter]);
-  useFrame(({ invalidate }) => {
+    if (!mobile) return;
+    const unsubscribe = moduleTurn.on("change", () => invalidate());
+    return () => {
+      unsubscribe();
+      moduleFrame.set(null);
+    };
+  }, [mobile, moduleTurn, moduleFrame, invalidate]);
+  useFrame(() => {
     if (!carrier.current) return;
-    const t =
-      state.reducedMotion || !state.isMobileLayout
-        ? 1
-        : Math.min(1, (performance.now() - started.current) / 230);
-    carrier.current.position.x = (state.showPrinter ? 15 : -15) * (1 - t) ** 3;
-    if (t < 1) invalidate();
+    const turn = moduleTurn.get();
+    moduleFrame.set(turn);
+    const { angle, scale } = modulePose(turn);
+    // DOM Y points down, while the scene uses positive Y up.
+    carrier.current.rotation.x = -angle;
+    carrier.current.scale.setScalar(scale);
   });
-  return <group ref={carrier}>{children}</group>;
+  if (!mobile) return children;
+
+  // Clear the solid chassis throughout the arc. In orthographic projection
+  // moving the axle forward does not change the seated size of either face.
+  return (
+    <>
+      <Surface rect={[x - 2, y - 2, w + 4, h + 8]} z={-3} radius={23} color="#070809" bevel={1} />
+      <group ref={carrier} position={[x + w / 2, -y - h / 2, 100]}>
+        {[-14, 1].map((z) => (
+          <Surface
+            key={z}
+            rect={[-w / 2 + 1, -h / 2 + 1, w - 2, h - 2]}
+            z={z}
+            depth={13}
+            radius={21}
+            bevel={1.2}
+            grain={grain}
+            color="#2e3133"
+          />
+        ))}
+        {children}
+      </group>
+    </>
+  );
+}
+
+function ModuleFace({
+  state,
+  printer = false,
+  children,
+}: {
+  state: ConsoleHardwareState;
+  printer?: boolean;
+  children: ReactNode;
+}) {
+  const [x, y, w, h] = state.layout.panel;
+  const face = useRef<THREE.Group>(null);
+  useFrame(() => {
+    if (!face.current) return;
+    // Keep the paper and key skirts on the far side inside the housing.
+    const turn = state.moduleTurn.get();
+    face.current.visible = printer ? turn > 0.5 : turn < 0.5;
+  });
+  if (!state.isMobileLayout) return children;
+  return (
+    <group ref={face} rotation-x={printer ? Math.PI : 0}>
+      <group position={[-x - w / 2, y + h / 2, 15]} scale={[1, 1, 0.4]}>
+        {children}
+      </group>
+    </group>
+  );
 }
 
 export function Console3dScene({
@@ -544,9 +540,9 @@ export function Console3dScene({
     <>
       <Chassis extra={layout.extra} mobile={mobile} grain={grain} />
       <Wheel state={state} grain={grain} />
-      <PowerSwitch state={state} grain={grain} />
-      {(!mobile || !state.showPrinter) && (
-        <Module state={state}>
+      <PowerAssembly state={state} grain={grain} />
+      <ModuleRotor state={state} grain={grain}>
+        <ModuleFace state={state}>
           <ModuleFrame rect={layout.panel} scale={layout.scale} grain={grain} />
           {KEYPAD_KEYS.map((key) => (
             <Key
@@ -563,19 +559,8 @@ export function Console3dScene({
               }
             />
           ))}
-        </Module>
-      )}
-      {socialChannels.map((channel) => {
-        const rect = layout.controls[channel];
-        return (
-          <group key={channel}>
-            <Surface rect={rect} z={4} radius={rect[2] * 0.21} color="#0b0b0c" bevel={1.5} />
-            <SocialLens channel={channel} state={state} grain={capGrain} />
-          </group>
-        );
-      })}
-      {(!mobile || state.showPrinter) && (
-        <Module state={state}>
+        </ModuleFace>
+        <ModuleFace state={state} printer>
           <ModuleFrame rect={layout.printer} scale={layout.scale} grain={grain} />
           <Key name="download" state={state} grain={capGrain} color="#638b7d" />
           <Surface rect={layout.slot} z={20} radius={12 * layout.scale} color="#212122" bevel={2} />
@@ -592,8 +577,17 @@ export function Console3dScene({
             color="#101012"
           />
           <Receipt state={state} />
-        </Module>
-      )}
+        </ModuleFace>
+      </ModuleRotor>
+      {socialChannels.map((channel) => {
+        const rect = layout.controls[channel];
+        return (
+          <group key={channel}>
+            <Surface rect={rect} z={4} radius={rect[2] * 0.21} color="#0b0b0c" bevel={1.5} />
+            <SocialLens channel={channel} state={state} grain={capGrain} />
+          </group>
+        );
+      })}
     </>
   );
 }

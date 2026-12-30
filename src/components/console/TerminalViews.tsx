@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import {
   CONTACT,
   PORTFOLIOS,
@@ -8,27 +8,149 @@ import {
   TERMINAL_FILES,
   WORK_HISTORY,
   getPortfolioBySlug,
+  type PortfolioItem,
 } from "@/content/site";
 import { MENU_ITEMS, type TerminalEntry } from "@/lib/console/types";
 import { useConsoleContext } from "./ConsoleContext";
+import {
+  BriefcaseIcon,
+  ClockIcon,
+  CodeBranchIcon,
+  CopyIcon,
+  ExternalLinkIcon,
+  GlobeIcon,
+  MailIcon,
+  SpecIcon,
+} from "./ConsoleIcons";
 
-const MONOGRAM_ASCII = ` ╔═══════════╗
- ║  /Default ║
- ║  64-BIT   ║
- ║  CONSOLE  ║
- ╚═══════════╝`;
+function SectionLabel({
+  title,
+  count,
+  right,
+}: {
+  title: string;
+  count?: number | string;
+  right?: ReactNode;
+}) {
+  return (
+    <div className="flex items-center justify-between gap-4 border-b border-[var(--crt-border)] pb-2.5">
+      <div className="flex items-center gap-2 font-mono text-[0.78em] tracking-[0.12em] text-[var(--crt-muted)] uppercase">
+        <span className="text-[var(--crt-heading)]">{title}</span>
+        {count !== undefined ? <span className="opacity-55">/ {count}</span> : null}
+      </div>
+      {right ? <div className="shrink-0">{right}</div> : null}
+    </div>
+  );
+}
 
-function renderSkillBar(level: number): string {
-  const filled = "█".repeat(Math.max(0, Math.min(10, level)));
-  const empty = "░".repeat(Math.max(0, 10 - Math.min(10, level)));
-  return `${filled}${empty}`;
+function StatusPill({ status }: { status: PortfolioItem["status"] }) {
+  const tone =
+    status === "ACTIVE"
+      ? "text-[var(--crt-accent)]"
+      : status === "SHIPPED"
+        ? "text-[var(--crt-heading)] opacity-85"
+        : "text-[var(--crt-muted)]";
+
+  return (
+    <span
+      className={`inline-flex items-center gap-1.5 font-mono text-[0.76em] tracking-[0.08em] uppercase ${tone}`}
+    >
+      <span
+        aria-hidden="true"
+        className={`inline-block size-1.5 rounded-full ${
+          status === "ACTIVE"
+            ? "bg-[var(--crt-accent)] shadow-[0_0_6px_var(--crt-accent-glow)]"
+            : status === "SHIPPED"
+              ? "bg-[var(--crt-heading)] opacity-75"
+              : "bg-[var(--crt-muted)] opacity-55"
+        }`}
+      />
+      {status}
+    </span>
+  );
+}
+
+function MenuPixelIcon({ id }: { id: string }) {
+  switch (id) {
+    case "portfolios":
+      return (
+        <svg viewBox="0 0 16 16" className="size-[1.05em]" fill="currentColor" aria-hidden="true">
+          <rect x="2" y="2" width="5" height="5" rx="0.8" />
+          <rect x="9" y="2" width="5" height="5" rx="0.8" opacity="0.55" />
+          <rect x="2" y="9" width="5" height="5" rx="0.8" opacity="0.55" />
+          <rect x="9" y="9" width="5" height="5" rx="0.8" />
+        </svg>
+      );
+    case "work-history":
+      return (
+        <svg viewBox="0 0 16 16" className="size-[1.05em]" fill="currentColor" aria-hidden="true">
+          <rect x="2" y="10" width="2.6" height="4" rx="0.5" opacity="0.5" />
+          <rect x="6.7" y="6" width="2.6" height="8" rx="0.5" opacity="0.78" />
+          <rect x="11.4" y="2" width="2.6" height="12" rx="0.5" />
+        </svg>
+      );
+    case "about":
+      return (
+        <svg viewBox="0 0 16 16" className="size-[1.05em]" fill="currentColor" aria-hidden="true">
+          <rect x="6" y="2" width="4" height="4" rx="0.8" />
+          <rect x="3" y="8" width="10" height="6" rx="1" opacity="0.75" />
+        </svg>
+      );
+    case "contact":
+      return (
+        <svg viewBox="0 0 16 16" className="size-[1.05em]" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+          <rect x="2" y="3.5" width="12" height="9" rx="1.2" />
+          <path d="M2.5 4.5 8 8.5l5.5-4" />
+        </svg>
+      );
+    case "clear":
+      return (
+        <svg viewBox="0 0 16 16" className="size-[1.05em]" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+          <path d="M4 4l8 8M12 4l-8 8" strokeLinecap="square" />
+        </svg>
+      );
+    default:
+      return (
+        <svg viewBox="0 0 16 16" className="size-[1.05em]" fill="currentColor" aria-hidden="true">
+          <rect x="3" y="3" width="10" height="2" rx="0.5" />
+          <rect x="3" y="7" width="7" height="2" rx="0.5" opacity="0.75" />
+          <rect x="3" y="11" width="4" height="2" rx="0.5" opacity="0.5" />
+        </svg>
+      );
+  }
+}
+
+function DotMatrixBar({ level }: { level: number }) {
+  const filled = Math.max(0, Math.min(10, level));
+  return (
+    <span aria-hidden="true" className="inline-flex items-center gap-[3.5px]">
+      {Array.from({ length: 10 }, (_, idx) => {
+        const active = idx < filled;
+        return (
+          <span
+            key={idx}
+            className={`block h-[7px] w-[4px] rounded-[1px] ${
+              active
+                ? "bg-[var(--crt-accent)] shadow-[0_0_5px_var(--crt-accent-glow)]"
+                : "bg-white/10"
+            }`}
+          />
+        );
+      })}
+    </span>
+  );
 }
 
 export function CommandPromptLine({ command }: { command: string }) {
   return (
-    <div className="mb-2 flex items-center gap-1.5 text-[0.82em] opacity-75">
-      <span className="text-[var(--crt-accent)]">root@default.co:~$</span>
-      <span className="text-[var(--crt-heading)]">{command}</span>
+    <div className="mb-5 flex items-center gap-3 font-mono text-[0.78em] text-[var(--crt-muted)]">
+      <span className="inline-flex items-center gap-1.5">
+        <span className="text-[var(--crt-accent)]" aria-hidden="true">
+          ❯
+        </span>
+        <span className="text-[var(--crt-heading)]">{command}</span>
+      </span>
+      <span className="h-px flex-1 bg-[var(--crt-border)]" aria-hidden="true" />
     </div>
   );
 }
@@ -43,23 +165,76 @@ export function LandingMenuView({
   onSelectCommand?: (cmd: string) => void;
 }) {
   return (
-    <section aria-label="Default Console Home Menu" className="landing-menu">
+    <section aria-label="Default Console Home Menu" className="landing-menu space-y-7 pt-1">
       {isPrimaryHeading && <h1 className="sr-only">{PROFILE.brand}</h1>}
       <p className="sr-only">Quick Commands (↑/↓ + Enter or Click)</p>
-      <ul role="list">
-        {MENU_ITEMS.map((item, index) => (
-          <li key={item.id}>
-            <button
-              type="button"
-              aria-current={index === selectedIndex ? "true" : undefined}
-              title={item.hint}
-              onClick={() => onSelectCommand?.(item.command)}
-            >
-              {item.label}
-            </button>
-          </li>
-        ))}
-      </ul>
+
+      {/* Open, spacious editorial intro */}
+      <div className="landing-intro space-y-2.5">
+        <div className="flex items-center gap-2 font-mono text-[0.78em] text-[var(--crt-muted)]">
+          <span className="crt-live-dot" aria-hidden="true" />
+          <span className="text-[var(--crt-accent)]">Online</span>
+          <span aria-hidden="true" className="opacity-40">
+            ·
+          </span>
+          <span>{PROFILE.timezone}</span>
+        </div>
+
+        <p className="text-[1.42em] leading-tight font-semibold tracking-tight text-[var(--crt-heading)]">
+          {PROFILE.fullName}
+        </p>
+
+        <p className="max-w-[50ch] text-[0.94em] leading-relaxed text-[var(--crt-muted)]">
+          {PROFILE.tagline}
+        </p>
+      </div>
+
+      {/* Breathable 2-column command grid */}
+      <div className="space-y-3.5">
+        <p className="font-mono text-[0.74em] tracking-[0.14em] text-[var(--crt-muted)] uppercase">
+          Explore
+        </p>
+
+        <ul role="list" className="landing-menu-grid" data-picker="menu">
+          {MENU_ITEMS.map((item, index) => {
+            const active = index === selectedIndex;
+            return (
+              <li key={item.id} className="landing-menu-card">
+                <div className="flex min-w-0 items-center gap-3.5">
+                  <span
+                    className={`shrink-0 transition-colors ${
+                      active ? "text-[var(--crt-accent)]" : "text-[var(--crt-muted)]"
+                    }`}
+                  >
+                    <MenuPixelIcon id={item.id} />
+                  </span>
+                  <div className="min-w-0 space-y-0.5">
+                    <button
+                      type="button"
+                      aria-current={active ? "true" : undefined}
+                      title={item.hint}
+                      onClick={() => onSelectCommand?.(item.command)}
+                    >
+                      {item.label}
+                    </button>
+                    <p className="truncate text-[0.82em] text-[var(--crt-muted)]">
+                      {item.hint}
+                    </p>
+                  </div>
+                </div>
+                <span
+                  aria-hidden="true"
+                  className={`shrink-0 font-mono text-[0.82em] transition-opacity ${
+                    active ? "text-[var(--crt-accent)] opacity-100" : "text-[var(--crt-muted)] opacity-40"
+                  }`}
+                >
+                  →
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
     </section>
   );
 }
@@ -68,61 +243,56 @@ export function AboutView({ isPrimaryHeading = false }: { isPrimaryHeading?: boo
   const Heading = isPrimaryHeading ? "h1" : "h2";
 
   return (
-    <section aria-label="About Kasra Keshvardoost" className="space-y-3">
-      <div className="border-y border-dashed border-[var(--crt-border)] py-1.5">
-        <Heading className="text-[1.05em] font-bold text-[var(--crt-accent)]">
-          # neofetch --profile {PROFILE.handle}
-        </Heading>
-        <p className="text-[0.8em] opacity-75">
-          {PROFILE.fullName} ({PROFILE.brand}) — {PROFILE.role}
-        </p>
+    <section aria-label="About Kasra Keshvardoost" className="space-y-8">
+      <div className="space-y-3.5">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <Heading className="text-[1.35em] font-semibold tracking-tight text-[var(--crt-heading)]">
+            {PROFILE.fullName}
+          </Heading>
+          <span className="font-mono text-[0.82em] text-[var(--crt-accent)]">
+            @{PROFILE.handle}
+          </span>
+        </div>
+
+        <div className="max-w-[58ch] space-y-3 text-[0.94em] leading-[1.7] text-[var(--crt-fg)]">
+          {PROFILE.bio.map((paragraph) => (
+            <p key={paragraph}>{paragraph}</p>
+          ))}
+        </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-[auto_1fr]">
-        <pre
-          aria-hidden="true"
-          className="text-[0.78em] leading-snug text-[var(--crt-accent)]"
-        >
-          {MONOGRAM_ASCII}
-        </pre>
-
-        <dl className="space-y-1 text-[0.84em]">
+      <div className="space-y-4">
+        <SectionLabel title="System Specs" />
+        <dl className="grid grid-cols-1 gap-x-8 gap-y-4 sm:grid-cols-2">
           {PROFILE.specs.map((spec) => (
-            <div key={spec.key} className="flex flex-wrap gap-x-2">
-              <dt className="min-w-[5.5rem] font-semibold text-[var(--crt-accent)]">
-                {spec.key}:
+            <div key={spec.key} className="space-y-1">
+              <dt className="flex items-center gap-1.5 font-mono text-[0.74em] tracking-[0.1em] text-[var(--crt-muted)] uppercase">
+                <span className="text-[var(--crt-accent)] opacity-80">
+                  <SpecIcon specKey={spec.key} />
+                </span>
+                <span>{spec.key}</span>
               </dt>
-              <dd className="text-[var(--crt-fg)]">{spec.value}</dd>
+              <dd className="text-[0.88em] text-[var(--crt-heading)]">{spec.value}</dd>
             </div>
           ))}
         </dl>
       </div>
 
-      <div className="space-y-1.5 text-[0.88em] leading-relaxed">
-        {PROFILE.bio.map((paragraph) => (
-          <p key={paragraph}>{paragraph}</p>
-        ))}
-      </div>
-
-      <div
-        aria-hidden="true"
-        className="overflow-hidden text-[0.76em] whitespace-nowrap opacity-60 select-none"
-      >
-        # -----------------(ﾉ ° Д°)ﾉ----------------- ¯\_(ツ)_/¯
-      </div>
-
-      <div className="space-y-1">
-        <p className="text-[0.78em] font-semibold uppercase tracking-wider text-[var(--crt-accent)]">
-          ::Skill-Matrix --experience
-        </p>
-        <ul className="space-y-1 text-[0.82em]">
+      <div className="space-y-4">
+        <SectionLabel title="Skills" />
+        <ul className="divide-y divide-[var(--crt-border)]">
           {PROFILE.skills.map((skill) => (
-            <li key={skill.label} className="skill-bar flex items-center justify-between gap-2">
-              <span className="min-w-[9.5rem] text-[var(--crt-fg)]">{skill.label}</span>
-              <span className="whitespace-nowrap font-mono text-[var(--crt-accent)]" aria-hidden="true">
-                {renderSkillBar(skill.level)}
-              </span>
-              <span className="min-w-[2.5rem] text-right opacity-75">{skill.years}</span>
+            <li
+              key={skill.label}
+              className="skill-bar flex items-center justify-between gap-4 py-2.5 text-[0.88em]"
+            >
+              <span className="text-[var(--crt-heading)]">{skill.label}</span>
+              <div className="flex items-center gap-4">
+                <DotMatrixBar level={skill.level} />
+                <span className="min-w-[2.4rem] text-right font-mono text-[0.84em] text-[var(--crt-accent)]">
+                  {skill.years}
+                </span>
+              </div>
             </li>
           ))}
         </ul>
@@ -139,67 +309,71 @@ export function WorkHistoryView({
   const Heading = isPrimaryHeading ? "h1" : "h2";
 
   return (
-    <section aria-label="Work History" className="space-y-3">
-      <div className="border-b border-dashed border-[var(--crt-border)] pb-1.5">
-        <Heading className="text-[1.05em] font-bold text-[var(--crt-accent)]">
-          $ git log --graph --decorate --career
+    <section aria-label="Work History" className="space-y-7">
+      <div className="flex items-center justify-between gap-4 border-b border-[var(--crt-border)] pb-2.5">
+        <Heading className="font-mono text-[0.78em] tracking-[0.12em] text-[var(--crt-heading)] uppercase">
+          Career Timeline
         </Heading>
+        <span className="font-mono text-[0.76em] text-[var(--crt-muted)]">
+          {WORK_HISTORY.length} roles
+        </span>
       </div>
 
-      <ol className="space-y-4">
+      <ol className="space-y-8">
         {WORK_HISTORY.map((entry, idx) => (
-          <li key={entry.id} className="relative pl-5">
+          <li key={entry.id} className="relative pl-6">
             <span
               aria-hidden="true"
-              className="absolute top-1 left-0 font-bold text-[var(--crt-accent)]"
-            >
-              *
-            </span>
+              className={`absolute top-2 left-0 size-2 rounded-full ${
+                idx === 0
+                  ? "bg-[var(--crt-accent)] shadow-[0_0_8px_var(--crt-accent-glow)]"
+                  : "border border-[var(--crt-border-strong)] bg-[var(--crt-bg)]"
+              }`}
+            />
             {idx < WORK_HISTORY.length - 1 ? (
               <span
                 aria-hidden="true"
-                className="absolute top-5 bottom-[-1rem] left-[3px] w-px bg-[var(--crt-border)]"
+                className="absolute top-5 bottom-[-1.75rem] left-[3.5px] w-px bg-[var(--crt-border)]"
               />
             ) : null}
 
-            <div className="flex flex-wrap items-center gap-2 text-[0.8em]">
-              <span className="font-mono text-[var(--crt-amber)]">{entry.commitHash}</span>
-              <span className="bg-[var(--crt-accent)] px-1.5 py-0.5 text-[0.78em] font-bold text-[#090b0c]">
-                {entry.period}
-              </span>
-              <span className="opacity-70">({entry.branch})</span>
-            </div>
-
-            <div className="mt-1">
-              <p className="font-semibold text-[var(--crt-heading)]">
-                {entry.role}{" "}
-                <span className="font-normal opacity-80">
-                  @ {entry.company} · {entry.location}
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                <div>
+                  <p className="text-[1.06em] font-semibold text-[var(--crt-heading)]">
+                    {entry.role}
+                  </p>
+                  <p className="mt-0.5 flex items-center gap-1.5 text-[0.84em] text-[var(--crt-muted)]">
+                    <BriefcaseIcon className="text-[var(--crt-accent)] opacity-75" />
+                    <span>
+                      {entry.company} · {entry.location}
+                    </span>
+                  </p>
+                </div>
+                <span className="font-mono text-[0.78em] tracking-wider text-[var(--crt-accent)]">
+                  {entry.period}
                 </span>
+              </div>
+
+              <p className="max-w-[58ch] text-[0.9em] leading-[1.68] text-[var(--crt-fg)]">
+                {entry.summary}
               </p>
-              <p className="mt-0.5 text-[0.84em] opacity-85">{entry.summary}</p>
-            </div>
 
-            <ul className="mt-1.5 space-y-1 text-[0.82em] opacity-90">
-              {entry.highlights.map((bullet) => (
-                <li key={bullet} className="flex gap-1.5">
-                  <span className="text-[var(--crt-accent)]" aria-hidden="true">
-                    ✓
-                  </span>
-                  <span>{bullet}</span>
-                </li>
-              ))}
-            </ul>
+              <ul className="max-w-[58ch] space-y-2 text-[0.86em] leading-[1.65] text-[var(--crt-muted)]">
+                {entry.highlights.slice(0, 2).map((bullet) => (
+                  <li key={bullet} className="flex gap-2.5">
+                    <span
+                      aria-hidden="true"
+                      className="mt-[0.62em] inline-block size-1 shrink-0 rounded-full bg-[var(--crt-accent)] opacity-75"
+                    />
+                    <span>{bullet}</span>
+                  </li>
+                ))}
+              </ul>
 
-            <div className="mt-1.5 flex flex-wrap gap-1.5 text-[0.74em]">
-              {entry.stack.map((tech) => (
-                <span
-                  key={tech}
-                  className="border border-[var(--crt-border)] px-1.5 py-0.5 opacity-80"
-                >
-                  {tech}
-                </span>
-              ))}
+              <p className="pt-0.5 font-mono text-[0.76em] text-[var(--crt-muted)] opacity-80">
+                {entry.stack.join(" · ")}
+              </p>
             </div>
           </li>
         ))}
@@ -220,17 +394,17 @@ export function PortfoliosListView({
   const Heading = isPrimaryHeading ? "h1" : "h2";
 
   return (
-    <section aria-label="Portfolios Explorer" className="space-y-2.5">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-dashed border-[var(--crt-border)] pb-1.5">
-        <Heading className="text-[1.05em] font-bold text-[var(--crt-accent)]">
-          [PORTFOLIOS] Interactive Project Index
+    <section aria-label="Portfolios Explorer" className="space-y-6">
+      <div className="flex items-center justify-between gap-4 border-b border-[var(--crt-border)] pb-2.5">
+        <Heading className="font-mono text-[0.78em] tracking-[0.12em] text-[var(--crt-heading)] uppercase">
+          Selected Work
         </Heading>
-        <span className="text-[0.76em] opacity-70">
-          Run `portfolios &lt;slug&gt;` or click to inspect
+        <span className="font-mono text-[0.76em] text-[var(--crt-muted)]">
+          {PORTFOLIOS.length} projects
         </span>
       </div>
 
-      <ul className="space-y-2" role="list">
+      <ul className="space-y-3.5" role="list" data-picker="portfolios">
         {PORTFOLIOS.map((project, idx) => {
           const active = idx === selectedSlugIndex;
           return (
@@ -239,30 +413,33 @@ export function PortfoliosListView({
                 type="button"
                 aria-current={active ? "true" : undefined}
                 onClick={() => onInspectSlug?.(project.slug)}
-                className={`block w-full border p-2.5 text-left transition-colors ${
+                className={`block w-full cursor-pointer rounded-[0.72em] border p-4 text-left transition-all ${
                   active
-                    ? "border-[var(--crt-accent)] bg-[var(--crt-accent-soft)]"
-                    : "border-[var(--crt-border)] bg-[var(--crt-surface)] hover:border-[var(--crt-accent)]/60"
+                    ? "border-[var(--crt-accent-border)] bg-[linear-gradient(135deg,var(--crt-accent-soft),rgba(255,255,255,0.015))]"
+                    : "border-[var(--crt-border)] bg-white/[0.015] hover:border-[var(--crt-border-strong)] hover:bg-white/[0.03]"
                 }`}
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-semibold text-[var(--crt-heading)]">
-                    <span className="mr-1.5 text-[var(--crt-accent)]">
-                      {active ? ">" : " "}
-                    </span>
+                  <span className="text-[1.02em] font-semibold text-[var(--crt-heading)]">
                     {project.title}
                   </span>
-                  <span className="flex items-center gap-2 text-[0.74em]">
-                    <span className="opacity-70">{project.year}</span>
-                    <span className="border border-[var(--crt-accent)]/60 px-1.5 py-0.2 text-[var(--crt-accent)]">
-                      {project.status}
+                  <div className="flex items-center gap-3">
+                    <StatusPill status={project.status} />
+                    <span className="font-mono text-[0.8em] text-[var(--crt-muted)]">
+                      {project.year}
                     </span>
-                  </span>
+                  </div>
                 </div>
-                <p className="mt-1 text-[0.82em] opacity-85">{project.tagline}</p>
-                <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-[0.74em] opacity-70">
-                  <span>slug: {project.slug}</span>
-                  <span>{project.stack.slice(0, 4).join(" · ")}</span>
+
+                <p className="mt-2 max-w-[56ch] text-[0.88em] leading-relaxed text-[var(--crt-muted)]">
+                  {project.tagline}
+                </p>
+
+                <div className="mt-3.5 flex flex-wrap items-center justify-between gap-3 font-mono text-[0.76em]">
+                  <span className="text-[var(--crt-muted)] opacity-80">
+                    {project.stack.slice(0, 4).join(" · ")}
+                  </span>
+                  <span className="text-[var(--crt-accent)]">Inspect →</span>
                 </div>
               </button>
             </li>
@@ -287,108 +464,114 @@ export function PortfolioDetailView({
 
   if (!project) {
     return (
-      <p className="text-[var(--crt-error)]">
+      <div className="crt-card border-[var(--crt-error)]/40 p-4 text-[0.88em] text-[var(--crt-error)]">
         portfolios: project &ldquo;{slug}&rdquo; not found.
-      </p>
+      </div>
     );
   }
 
   return (
     <section
       aria-label={`Project inspection: ${project.title}`}
-      className="space-y-3 border border-[var(--crt-border)] bg-[var(--crt-surface)] p-3"
+      className="space-y-7"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--crt-border)] pb-2">
-        <div>
-          <span className="inline-block bg-[var(--crt-heading)] px-1.5 py-0.5 text-[0.74em] font-bold text-[#090b0c]">
-            Project info
-          </span>
-          <Heading className="mt-1 text-[1.15em] font-bold text-[var(--crt-heading)]">
-            {project.title}
-          </Heading>
-          <p className="text-[0.82em] opacity-80">{project.tagline}</p>
+      {/* Header */}
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <StatusPill status={project.status} />
+            <span className="font-mono text-[0.8em] text-[var(--crt-muted)]">
+              {project.year} · {project.role}
+            </span>
+          </div>
+
+          {onBackToList ? (
+            <button
+              type="button"
+              onClick={onBackToList}
+              className="cursor-pointer font-mono text-[0.8em] text-[var(--crt-muted)] transition-colors hover:text-[var(--crt-accent)]"
+            >
+              ← All projects
+            </button>
+          ) : null}
         </div>
-        {onBackToList ? (
-          <button
-            type="button"
-            onClick={onBackToList}
-            className="border border-[var(--crt-border)] px-2 py-1 text-[0.76em] hover:border-[var(--crt-accent)] hover:text-[var(--crt-accent)]"
-          >
-            ← portfolios
-          </button>
-        ) : null}
+
+        <Heading className="text-[1.35em] font-semibold tracking-tight text-[var(--crt-heading)]">
+          {project.title}
+        </Heading>
+
+        <p className="max-w-[56ch] text-[0.94em] leading-relaxed text-[var(--crt-muted)]">
+          {project.tagline}
+        </p>
       </div>
 
-      <dl className="grid grid-cols-1 gap-1.5 text-[0.82em] sm:grid-cols-2">
-        <div className="flex gap-2">
-          <dt className="min-w-[5rem] opacity-65">Slug</dt>
-          <dd className="text-[var(--crt-accent)]">{project.slug}</dd>
-        </div>
-        <div className="flex gap-2">
-          <dt className="min-w-[5rem] opacity-65">State</dt>
-          <dd className="text-[var(--crt-accent)]">{project.status}</dd>
-        </div>
-        <div className="flex gap-2">
-          <dt className="min-w-[5rem] opacity-65">Role</dt>
-          <dd>{project.role}</dd>
-        </div>
-        <div className="flex gap-2">
-          <dt className="min-w-[5rem] opacity-65">Year</dt>
-          <dd>{project.year}</dd>
-        </div>
-        {project.metrics.map((metric) => (
-          <div key={metric.label} className="flex gap-2">
-            <dt className="min-w-[5rem] opacity-65">{metric.label}</dt>
-            <dd>{metric.value}</dd>
+      {/* Metrics Strip */}
+      <dl className="grid grid-cols-1 gap-4 border-y border-[var(--crt-border)] py-4 sm:grid-cols-3">
+        {project.metrics.map((metric, idx) => (
+          <div key={metric.label} className="space-y-1">
+            <dt className="font-mono text-[0.74em] tracking-[0.1em] text-[var(--crt-muted)] uppercase">
+              {metric.label}
+            </dt>
+            <dd
+              className={`font-mono text-[0.9em] font-semibold ${
+                idx === 0 ? "text-[var(--crt-accent)]" : "text-[var(--crt-heading)]"
+              }`}
+            >
+              {metric.value}
+            </dd>
           </div>
         ))}
       </dl>
 
-      <p className="text-[0.86em] leading-relaxed">{project.summary}</p>
+      {/* Overview */}
+      <div className="max-w-[58ch] space-y-4">
+        <p className="text-[0.92em] leading-[1.7] text-[var(--crt-fg)]">
+          {project.summary}
+        </p>
 
-      <ul className="space-y-1 text-[0.82em]">
-        {project.highlights.map((item) => (
-          <li key={item} className="flex gap-1.5">
-            <span className="text-[var(--crt-accent)]" aria-hidden="true">
-              ✓
-            </span>
-            <span>{item}</span>
-          </li>
-        ))}
-      </ul>
-
-      <div className="flex flex-wrap gap-1.5 text-[0.74em]">
-        {project.stack.map((tech) => (
-          <span
-            key={tech}
-            className="border border-[var(--crt-border)] px-1.5 py-0.5 text-[var(--crt-accent)]"
-          >
-            {tech}
-          </span>
-        ))}
+        <ul className="space-y-2.5 text-[0.87em] leading-[1.65] text-[var(--crt-muted)]">
+          {project.highlights.map((item) => (
+            <li key={item} className="flex gap-2.5">
+              <span
+                aria-hidden="true"
+                className="mt-[0.62em] inline-block size-1 shrink-0 rounded-full bg-[var(--crt-accent)] opacity-75"
+              />
+              <span>{item}</span>
+            </li>
+          ))}
+        </ul>
       </div>
 
-      <div className="flex flex-wrap gap-3 border-t border-dashed border-[var(--crt-border)] pt-2 text-[0.82em]">
-        {project.liveUrl ? (
-          <a
-            href={project.liveUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="underline decoration-[var(--crt-accent)] underline-offset-4 hover:text-[var(--crt-accent)]"
-          >
-            ↗ Live Preview
-          </a>
-        ) : null}
-        {project.repoUrl ? (
-          <a
-            href={project.repoUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="underline decoration-[var(--crt-accent)] underline-offset-4 hover:text-[var(--crt-accent)]"
-          >
-            ↗ Source Repository
-          </a>
-        ) : null}
+      {/* Stack & Links */}
+      <div className="flex flex-wrap items-center justify-between gap-4 border-t border-[var(--crt-border)] pt-5">
+        <p className="font-mono text-[0.78em] text-[var(--crt-muted)]">
+          {project.stack.join(" · ")}
+        </p>
+
+        <div className="flex flex-wrap gap-2.5 text-[0.82em]">
+          {project.liveUrl ? (
+            <a
+              href={project.liveUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-[0.48em] border border-[var(--crt-accent-border)] bg-[var(--crt-accent-soft)] px-3 py-1.5 font-mono text-[var(--crt-accent)] transition-colors hover:bg-[var(--crt-accent)] hover:text-[#08090a]"
+            >
+              <ExternalLinkIcon />
+              <span>Live Preview</span>
+            </a>
+          ) : null}
+          {project.repoUrl ? (
+            <a
+              href={project.repoUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-[0.48em] border border-[var(--crt-border-strong)] px-3 py-1.5 font-mono text-[var(--crt-heading)] transition-colors hover:border-[var(--crt-accent-border)] hover:text-[var(--crt-accent)]"
+            >
+              <CodeBranchIcon />
+              <span>Source Code</span>
+            </a>
+          ) : null}
+        </div>
       </div>
     </section>
   );
@@ -409,78 +592,95 @@ export function ContactView({ isPrimaryHeading = false }: { isPrimaryHeading?: b
   };
 
   return (
-    <section
-      aria-label="Contact Information"
-      className="space-y-3 border border-[var(--crt-border)] bg-[var(--crt-surface)] p-3"
-    >
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--crt-border)] pb-2">
-        <Heading className="text-[1.05em] font-bold text-[var(--crt-accent)]">
-          [CONTACT] Direct Channels
+    <section aria-label="Contact Information" className="space-y-7">
+      <div className="space-y-2">
+        <div className="flex items-center gap-2 font-mono text-[0.76em] text-[var(--crt-accent)]">
+          <span className="crt-live-dot" aria-hidden="true" />
+          <span>{PROFILE.availability}</span>
+        </div>
+        <Heading className="text-[1.3em] font-semibold tracking-tight text-[var(--crt-heading)]">
+          Direct Channels
         </Heading>
-        <span className="text-[0.75em] text-[var(--crt-accent)]">
-          ● {PROFILE.availability}
-        </span>
       </div>
 
-      <dl className="space-y-2 text-[0.86em]">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex gap-2">
-            <dt className="min-w-[6rem] opacity-70">Email</dt>
-            <dd>
-              <a
-                href={`mailto:${CONTACT.email}`}
-                className="font-semibold text-[var(--crt-heading)] underline decoration-[var(--crt-accent)] underline-offset-4"
-              >
-                {CONTACT.email}
-              </a>
-            </dd>
+      {/* Primary Email */}
+      <div className="crt-card-elevated flex flex-wrap items-center justify-between gap-4 p-4">
+        <div className="flex items-center gap-3.5">
+          <MailIcon className="text-[var(--crt-accent)]" />
+          <div className="space-y-0.5">
+            <p className="font-mono text-[0.72em] tracking-[0.12em] text-[var(--crt-muted)] uppercase">
+              Email
+            </p>
+            <a
+              href={`mailto:${CONTACT.email}`}
+              className="text-[1.06em] font-semibold text-[var(--crt-heading)] underline decoration-[var(--crt-accent-border)] underline-offset-4 transition-colors hover:text-[var(--crt-accent)]"
+            >
+              {CONTACT.email}
+            </a>
           </div>
-          <button
-            type="button"
-            onClick={handleCopyEmail}
-            aria-label="Copy email address"
-            className="border border-[var(--crt-accent)]/70 px-2 py-0.5 text-[0.78em] text-[var(--crt-accent)] hover:bg-[var(--crt-accent-soft)]"
-          >
-            {copied ? "✓ Copied!" : "Copy email"}
-          </button>
         </div>
 
-        <div className="flex gap-2">
-          <dt className="min-w-[6rem] opacity-70">GitHub</dt>
-          <dd>
+        <button
+          type="button"
+          onClick={handleCopyEmail}
+          aria-label="Copy email address"
+          className="inline-flex cursor-pointer items-center gap-1.5 rounded-[0.48em] border border-[var(--crt-accent-border)] bg-[var(--crt-accent-soft)] px-3.5 py-1.5 font-mono text-[0.84em] font-medium text-[var(--crt-accent)] transition-colors hover:bg-[var(--crt-accent)] hover:text-[#08090a]"
+        >
+          {!copied ? <CopyIcon /> : null}
+          <span>{copied ? "✓ Copied!" : "Copy email"}</span>
+        </button>
+      </div>
+
+      {/* Secondary Channels */}
+      <dl className="grid grid-cols-1 gap-x-8 gap-y-5 border-t border-[var(--crt-border)] pt-5 sm:grid-cols-2">
+        <div className="space-y-1">
+          <dt className="flex items-center gap-1.5 font-mono text-[0.74em] tracking-[0.1em] text-[var(--crt-muted)] uppercase">
+            <CodeBranchIcon className="text-[var(--crt-accent)] opacity-80" />
+            <span>GitHub</span>
+          </dt>
+          <dd className="text-[0.9em]">
             <a
               href={CONTACT.githubUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="underline decoration-[var(--crt-border)] underline-offset-4 hover:text-[var(--crt-accent)]"
+              className="text-[var(--crt-heading)] underline decoration-[var(--crt-border-strong)] underline-offset-4 transition-colors hover:text-[var(--crt-accent)]"
             >
-              {CONTACT.githubHandle}
+              {CONTACT.githubHandle} ↗
             </a>
           </dd>
         </div>
 
-        <div className="flex gap-2">
-          <dt className="min-w-[6rem] opacity-70">LinkedIn</dt>
-          <dd>
+        <div className="space-y-1">
+          <dt className="flex items-center gap-1.5 font-mono text-[0.74em] tracking-[0.1em] text-[var(--crt-muted)] uppercase">
+            <BriefcaseIcon className="text-[var(--crt-accent)] opacity-80" />
+            <span>LinkedIn</span>
+          </dt>
+          <dd className="text-[0.9em]">
             <a
               href={CONTACT.linkedinUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="underline decoration-[var(--crt-border)] underline-offset-4 hover:text-[var(--crt-accent)]"
+              className="text-[var(--crt-heading)] underline decoration-[var(--crt-border-strong)] underline-offset-4 transition-colors hover:text-[var(--crt-accent)]"
             >
-              {CONTACT.linkedinHandle}
+              {CONTACT.linkedinHandle} ↗
             </a>
           </dd>
         </div>
 
-        <div className="flex gap-2">
-          <dt className="min-w-[6rem] opacity-70">Timezone</dt>
-          <dd>{CONTACT.timezone}</dd>
+        <div className="space-y-1">
+          <dt className="flex items-center gap-1.5 font-mono text-[0.74em] tracking-[0.1em] text-[var(--crt-muted)] uppercase">
+            <GlobeIcon className="text-[var(--crt-accent)] opacity-80" />
+            <span>Timezone</span>
+          </dt>
+          <dd className="text-[0.88em] text-[var(--crt-fg)]">{CONTACT.timezone}</dd>
         </div>
 
-        <div className="flex gap-2">
-          <dt className="min-w-[6rem] opacity-70">Status</dt>
-          <dd>
+        <div className="space-y-1">
+          <dt className="flex items-center gap-1.5 font-mono text-[0.74em] tracking-[0.1em] text-[var(--crt-muted)] uppercase">
+            <ClockIcon className="text-[var(--crt-accent)] opacity-80" />
+            <span>Response</span>
+          </dt>
+          <dd className="text-[0.88em] text-[var(--crt-fg)]">
             {CONTACT.availability} ({CONTACT.responseWindow})
           </dd>
         </div>
@@ -490,73 +690,73 @@ export function ContactView({ isPrimaryHeading = false }: { isPrimaryHeading?: b
 }
 
 export function HelpView() {
+  const { executeCommand } = useConsoleContext();
+
+  const coreCommands = [
+    { cmd: "menu", desc: "Home overview" },
+    { cmd: "portfolios", desc: "Selected projects" },
+    { cmd: "work-history", desc: "Career timeline" },
+    { cmd: "about", desc: "Bio, specs & skills" },
+    { cmd: "contact", desc: "Email & socials" },
+    { cmd: "cv", desc: "Download PDF CV" },
+    { cmd: "clear", desc: "Reset terminal log" },
+  ];
+
+  const extraCommands = [
+    "whoami",
+    "ls",
+    "cat readme.md",
+    "neofetch",
+    "theme default",
+    "theme green",
+    "theme amber",
+    "reboot",
+  ];
+
   return (
-    <section
-      aria-label="Command Reference"
-      className="space-y-3 border border-[var(--crt-border)] bg-[var(--crt-surface)] p-3 text-[0.84em]"
-    >
-      <div className="border-b border-[var(--crt-border)] pb-1.5">
-        <h2 className="font-bold text-[var(--crt-accent)]">
-          DEFAULT(1) — Console Manual Page
-        </h2>
-      </div>
-
-      <div>
-        <p className="font-semibold text-[var(--crt-heading)]">CORE COMMANDS</p>
-        <ul className="mt-1 space-y-0.5 opacity-90">
-          <li>
-            <code className="text-[var(--crt-accent)]">menu</code> — Show the landing ASCII
-            emblem &amp; command menu
-          </li>
-          <li>
-            <code className="text-[var(--crt-accent)]">about</code> — System specs, bio &amp;
-            skill bars
-          </li>
-          <li>
-            <code className="text-[var(--crt-accent)]">work-history</code> (alias:{" "}
-            <code>work</code>) — Career git-log timeline
-          </li>
-          <li>
-            <code className="text-[var(--crt-accent)]">portfolios</code> — Interactive
-            project explorer
-          </li>
-          <li>
-            <code className="text-[var(--crt-accent)]">portfolios &lt;slug&gt;</code> —
-            Inspect a single project
-          </li>
-          <li>
-            <code className="text-[var(--crt-accent)]">contact</code> — Direct email &amp;
-            social channels
-          </li>
-          <li>
-            <code className="text-[var(--crt-accent)]">cv</code> (alias: <code>download</code>
-            ) — Print &amp; download PDF CV via Thermal Printer
-          </li>
-          <li>
-            <code className="text-[var(--crt-accent)]">clear</code> — Reset Terminal History
-            back to /
-          </li>
-        </ul>
-      </div>
-
-      <div>
-        <p className="font-semibold text-[var(--crt-heading)]">
-          EASTER EGGS &amp; THEMES
-        </p>
-        <p className="mt-0.5 opacity-85">
-          Try <code>whoami</code>, <code>ls</code>, <code>cat readme.md</code>,{" "}
-          <code>neofetch</code>, <code>sudo</code>, <code>reboot</code>, or{" "}
-          <code>theme default | green | amber</code>.
+    <section aria-label="Command Reference" className="space-y-7">
+      <div className="space-y-2">
+        <SectionLabel title="CORE COMMANDS" right={<span className="font-mono text-[0.76em] text-[var(--crt-muted)]">Tab · ↑/↓ · Esc</span>} />
+        <p className="max-w-[56ch] pt-1 text-[0.88em] text-[var(--crt-muted)]">
+          Click any command below, use the top navigation, or type directly into the prompt.
         </p>
       </div>
 
-      <div>
-        <p className="font-semibold text-[var(--crt-heading)]">SHORTCUTS</p>
-        <p className="mt-0.5 opacity-85">
-          <code>Tab</code> autocomplete · <code>↑/↓</code> menu or command history ·{" "}
-          <code>PageUp/PageDown</code> scroll · <code>Esc</code> cancel / refocus menu ·{" "}
-          <code>Ctrl+L</code> clear.
+      <ul className="grid grid-cols-1 gap-x-6 gap-y-2 sm:grid-cols-2">
+        {coreCommands.map((item) => (
+          <li key={item.cmd}>
+            <button
+              type="button"
+              aria-label={`Run command ${item.cmd}`}
+              onClick={() => executeCommand(item.cmd)}
+              className="flex w-full cursor-pointer items-baseline justify-between gap-3 rounded-[0.5em] px-2.5 py-2 text-left transition-colors hover:bg-[var(--crt-accent-soft)]"
+            >
+              <code className="font-mono text-[0.88em] font-semibold text-[var(--crt-accent)]">
+                {item.cmd}
+              </code>
+              <span className="text-[0.84em] text-[var(--crt-muted)]">{item.desc}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+
+      <div className="space-y-3 border-t border-[var(--crt-border)] pt-5">
+        <p className="font-mono text-[0.74em] tracking-[0.12em] text-[var(--crt-muted)] uppercase">
+          Extras &amp; Themes
         </p>
+        <div className="flex flex-wrap gap-2">
+          {extraCommands.map((cmd) => (
+            <button
+              key={cmd}
+              type="button"
+              aria-label={`Run command ${cmd}`}
+              onClick={() => executeCommand(cmd)}
+              className="crt-chip cursor-pointer text-[0.82em] transition-colors hover:border-[var(--crt-accent-border)] hover:text-[var(--crt-accent)]"
+            >
+              {cmd}
+            </button>
+          ))}
+        </div>
       </div>
     </section>
   );
@@ -598,26 +798,36 @@ export function TerminalEntryOutput({ entry }: { entry: TerminalEntry }) {
       return <HelpView />;
     case "whoami":
       return (
-        <p className="text-[0.88em]">
-          <span className="font-semibold text-[var(--crt-accent)]">
+        <div className="flex flex-wrap items-center gap-3 py-1 text-[0.9em]">
+          <span className="font-mono font-semibold text-[var(--crt-accent)]">
             {PROFILE.handle}
-          </span>{" "}
-          — {PROFILE.fullName} ({PROFILE.brand}), {PROFILE.role}.
-        </p>
+          </span>
+          <span className="text-[var(--crt-fg)]">
+            {PROFILE.fullName} ({PROFILE.brand}) — {PROFILE.role}.
+          </span>
+        </div>
       );
     case "ls":
       return (
-        <div className="flex flex-wrap gap-x-4 gap-y-1 text-[0.86em] text-[var(--crt-accent)]">
+        <div className="flex flex-wrap gap-2.5 py-1 font-mono text-[0.86em]">
           {Object.keys(TERMINAL_FILES).map((file) => (
-            <span key={file}>{file}</span>
+            <button
+              key={file}
+              type="button"
+              aria-label={`Read file ${file}`}
+              onClick={() => executeCommand(`cat ${file}`)}
+              className="crt-chip cursor-pointer text-[var(--crt-accent)] hover:border-[var(--crt-accent-border)]"
+            >
+              {file}
+            </button>
           ))}
-          <span className="opacity-70">cv/</span>
-          <span className="opacity-70">portfolios/</span>
+          <span className="crt-chip text-[var(--crt-muted)]">cv/</span>
+          <span className="crt-chip text-[var(--crt-muted)]">portfolios/</span>
         </div>
       );
     case "cat":
       return (
-        <pre className="overflow-x-auto whitespace-pre-wrap border-l-2 border-[var(--crt-border)] pl-2.5 text-[0.84em] leading-relaxed">
+        <pre className="crt-card overflow-x-auto whitespace-pre-wrap p-4 font-mono text-[0.84em] leading-relaxed text-[var(--crt-fg)]">
           {TERMINAL_FILES[entry.fileName] ?? ""}
         </pre>
       );
@@ -625,22 +835,36 @@ export function TerminalEntryOutput({ entry }: { entry: TerminalEntry }) {
       return <AboutView />;
     case "sudo":
       return (
-        <p className="text-[0.86em] text-[var(--crt-amber)]">{entry.message}</p>
+        <p className="py-1 font-mono text-[0.88em] text-[var(--crt-amber)]">
+          {entry.message}
+        </p>
       );
     case "theme":
       return (
-        <p className="text-[0.86em] text-[var(--crt-accent)]">{entry.message}</p>
+        <p className="py-1 font-mono text-[0.88em] text-[var(--crt-accent)]">
+          {entry.message}
+        </p>
       );
     case "cv":
       return (
-        <p className="text-[0.86em] text-[var(--crt-accent)]">
+        <p className="py-1 text-[0.88em] text-[var(--crt-accent)]">
           Thermal Printer engaged — printing CV Receipt and downloading{" "}
-          <code>{PROFILE.cvFileName}</code>...
+          <code className="font-mono">{PROFILE.cvFileName}</code>...
         </p>
       );
     case "error":
       return (
-        <p className="text-[0.86em] text-[var(--crt-error)]">{entry.message}</p>
+        <div className="flex flex-wrap items-center justify-between gap-3 py-1 text-[0.88em]">
+          <p className="font-mono text-[var(--crt-error)]">{entry.message}</p>
+          <button
+            type="button"
+            aria-label="Open command guide"
+            onClick={() => executeCommand("help")}
+            className="crt-chip cursor-pointer text-[var(--crt-heading)] hover:border-[var(--crt-accent-border)] hover:text-[var(--crt-accent)]"
+          >
+            Run help →
+          </button>
+        </div>
       );
   }
 }

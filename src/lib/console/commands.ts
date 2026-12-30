@@ -23,6 +23,95 @@ const AUTOCOMPLETE_COMMANDS: readonly string[] = [
 
 const CRT_THEMES: readonly CrtTheme[] = ["default", "green", "amber"];
 
+export interface CommandSuggestion {
+  readonly command: string;
+  readonly label: string;
+  readonly description: string;
+  readonly insertOnly?: boolean;
+}
+
+export const COMMAND_DIRECTORY: readonly CommandSuggestion[] = [
+  { command: "portfolios", label: "Portfolios", description: "Browse selected projects & case studies" },
+  { command: "work-history", label: "Work History", description: "Career timeline & roles" },
+  { command: "about", label: "About", description: "Profile, bio, specs & skill matrix" },
+  { command: "contact", label: "Contact", description: "Email, GitHub, LinkedIn & availability" },
+  { command: "cv", label: "Download CV", description: "Print receipt & download PDF resume" },
+  { command: "help", label: "Command Guide", description: "All commands, shortcuts & extras" },
+  { command: "menu", label: "Home Menu", description: "Return to the main overview" },
+  { command: "clear", label: "Clear Screen", description: "Reset terminal history" },
+  { command: "theme ", label: "Switch Theme", description: "Try default, green, or amber", insertOnly: true },
+  { command: "whoami", label: "Who Am I", description: "Quick identity readout" },
+  { command: "ls", label: "List Files", description: "Inspect virtual workspace files" },
+  { command: "cat ", label: "Read File", description: "Open readme.md, bio.txt, skills.json", insertOnly: true },
+  { command: "neofetch", label: "System Specs", description: "Hardware & profile summary" },
+  { command: "reboot", label: "Reboot Console", description: "Replay the startup sequence" },
+];
+
+export function getCommandSuggestions(rawInput: string, limit = 5): CommandSuggestion[] {
+  const trimmed = rawInput.trimStart();
+  if (!trimmed) {
+    return COMMAND_DIRECTORY.slice(0, 8);
+  }
+
+  const lower = trimmed.toLowerCase();
+
+  if (lower.startsWith("portfolios ")) {
+    const slugQuery = lower.slice("portfolios ".length).trim();
+    return PORTFOLIOS.filter(
+      (p) =>
+        p.slug.includes(slugQuery) ||
+        p.title.toLowerCase().includes(slugQuery),
+    )
+      .slice(0, limit)
+      .map((p) => ({
+        command: `portfolios ${p.slug}`,
+        label: p.title,
+        description: p.tagline,
+      }));
+  }
+
+  if (lower.startsWith("theme ")) {
+    const themeQuery = lower.slice("theme ".length).trim();
+    return CRT_THEMES.filter((t) => t.startsWith(themeQuery)).map((t) => ({
+      command: `theme ${t}`,
+      label: `Theme: ${t}`,
+      description:
+        t === "default"
+          ? "Modern obsidian & emerald"
+          : t === "green"
+            ? "Classic phosphor green"
+            : "Warm amber monochrome",
+    }));
+  }
+
+  if (lower.startsWith("cat ")) {
+    const fileQuery = lower.slice("cat ".length).trim();
+    return Object.keys(TERMINAL_FILES)
+      .filter((f) => f.startsWith(fileQuery))
+      .slice(0, limit)
+      .map((f) => ({
+        command: `cat ${f}`,
+        label: f,
+        description: `Read ${f}`,
+      }));
+  }
+
+  const startsWithMatches = COMMAND_DIRECTORY.filter(
+    (item) =>
+      item.command.trim().startsWith(lower) ||
+      item.label.toLowerCase().startsWith(lower),
+  );
+  const containsMatches = COMMAND_DIRECTORY.filter(
+    (item) =>
+      !startsWithMatches.includes(item) &&
+      (item.command.includes(lower) ||
+        item.label.toLowerCase().includes(lower) ||
+        item.description.toLowerCase().includes(lower)),
+  );
+
+  return [...startsWithMatches, ...containsMatches].slice(0, limit);
+}
+
 export type ParsedCommandResult =
   | { action: "append"; payload: TerminalEntryPayload; isError?: boolean }
   | { action: "clear"; routePath: "/" }
